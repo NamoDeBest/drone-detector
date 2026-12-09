@@ -1,0 +1,383 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2870
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fnil\fcharset0 HelveticaNeue-Bold;\f1\fnil\fcharset0 HelveticaNeue;\f2\fnil\fcharset0 .AppleSystemUIFontMonospaced-Regular;
+\f3\fnil\fcharset0 HelveticaNeue-Italic;}
+{\colortbl;\red255\green255\blue255;\red22\green27\blue36;\red85\green95\blue115;\red255\green247\blue224;
+\red234\green237\blue244;\red207\green214\blue226;\red242\green245\blue249;}
+{\*\expandedcolortbl;;\cssrgb\c11373\c14118\c18824;\cssrgb\c40784\c45098\c52549;\cssrgb\c100000\c97255\c90196;
+\cssrgb\c93333\c94510\c96471;\cssrgb\c84706\c87059\c90980;\cssrgb\c96078\c96863\c98039;}
+{\*\listtable{\list\listtemplateid1\listhybrid{\listlevel\levelnfc0\levelnfcn0\leveljc0\leveljcn0\levelfollow0\levelstartat1\levelspace360\levelindent0{\*\levelmarker \{decimal\}}{\leveltext\leveltemplateid1\'01\'00;}{\levelnumbers\'01;}\fi-360\li720\lin720 }{\listname ;}\listid1}
+{\list\listtemplateid2\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid101\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid2}
+{\list\listtemplateid3\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat0\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid201\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid3}}
+{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}{\listoverride\listid2\listoverridecount0\ls2}{\listoverride\listid3\listoverridecount0\ls3}}
+\deftab720
+\pard\pardeftab720\sa120\partightenfactor0
+
+\f0\b\fs68 \cf2 \expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Camera Wired \'97 Project Document\
+\pard\pardeftab720\sa260\partightenfactor0
+
+\f1\b0\fs26 \cf3 \strokec3 Last updated: 2026-12-04 \'b7 Current camera stack\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 \strokec2 What this is\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\b0\fs30 \cf2 This is the handoff document for the local wired PTZ drone-tracking system. It describes the running services, code layout, current behavior, recent fixes, and how another AI or developer should continue.\
+\pard\pardeftab720\partightenfactor0
+
+\f0\b \cf2 \cb4 Start here:
+\f1\b0  The live source files are symlinked inside 
+\f2\fs24 \cb5 Camera Wired/code/
+\f1\fs30 \cb4 . Editing those files edits the running project. The copy of this document and 
+\f2\fs24 \cb5 README.md
+\f1\fs30 \cb4  live in the same folder.\cb1 \
+\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 Current running state\
+
+\itap1\trowd \taflags1 \trgaph108\trleft-108 \tamart200 \tamarb200 \trbrdrt\brdrnil \trbrdrl\brdrnil \trbrdrr\brdrnil 
+\clvertalt \clcbpat5 \clwWidth2175\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx2160
+\clvertalt \clcbpat5 \clwWidth3466\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx4320
+\clvertalt \clcbpat5 \clwWidth1795\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx6480
+\clvertalt \clcbpat5 \clwWidth6063\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+
+\fs30 \cf2 Component\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 Address\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 Current PID\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 Status\cell \row
+
+\itap1\trowd \taflags1 \trgaph108\trleft-108 \tamart200 \tamarb200 \trbrdrl\brdrnil \trbrdrr\brdrnil 
+\clvertalt \clshdrawnil \clwWidth2175\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx2160
+\clvertalt \clshdrawnil \clwWidth3466\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx4320
+\clvertalt \clshdrawnil \clwWidth1795\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx6480
+\clvertalt \clshdrawnil \clwWidth6063\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+
+\f1\b0 \cf2 Camera viewer\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 http://127.0.0.1:8090\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 13806\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 online, live RTSP \uc0\u8594  MJPEG\cell \row
+
+\itap1\trowd \taflags1 \trgaph108\trleft-108 \tamart200 \tamarb200 \trbrdrl\brdrnil \trbrdrr\brdrnil 
+\clvertalt \clshdrawnil \clwWidth2175\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx2160
+\clvertalt \clshdrawnil \clwWidth3466\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx4320
+\clvertalt \clshdrawnil \clwWidth1795\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx6480
+\clvertalt \clshdrawnil \clwWidth6063\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 Drone detector\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 http://127.0.0.1:8100\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 13808\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 online, OWL-ViT + FilterPy\cell \row
+
+\itap1\trowd \taflags1 \trgaph108\trleft-108 \tamart200 \tamarb200 \trbrdrl\brdrnil \trbrdrr\brdrnil 
+\clvertalt \clshdrawnil \clwWidth2175\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx2160
+\clvertalt \clshdrawnil \clwWidth3466\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx4320
+\clvertalt \clshdrawnil \clwWidth1795\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx6480
+\clvertalt \clshdrawnil \clwWidth6063\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 Dashboard\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+
+\f0\b \cf2 http://127.0.0.1:55729/
+\f1\b0 \cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 2477\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 online, fixed port\cell \row
+
+\itap1\trowd \taflags1 \trgaph108\trleft-108 \tamart200 \tamarb200 \trbrdrl\brdrnil \trbrdrr\brdrnil 
+\clvertalt \clshdrawnil \clwWidth2175\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx2160
+\clvertalt \clshdrawnil \clwWidth3466\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx4320
+\clvertalt \clshdrawnil \clwWidth1795\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx6480
+\clvertalt \clshdrawnil \clwWidth6063\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 Camera\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 192.168.1.2\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 \'97\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 reachable, ONVIF profile 
+\f2\fs24 \cb5 protoken_ch0001
+\f1\fs30 \cb1 \cell \row
+
+\itap1\trowd \taflags1 \trgaph108\trleft-108 \tamart200 \tamarb200 \trbrdrl\brdrnil \trbrdrt\brdrnil \trbrdrr\brdrnil 
+\clvertalt \clshdrawnil \clwWidth2175\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx2160
+\clvertalt \clshdrawnil \clwWidth3466\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx4320
+\clvertalt \clshdrawnil \clwWidth1795\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx6480
+\clvertalt \clshdrawnil \clwWidth6063\clftsWidth3 \clbrdrt\brdrs\brdrw20\brdrcf6 \clbrdrl\brdrs\brdrw20\brdrcf6 \clbrdrb\brdrs\brdrw20\brdrcf6 \clbrdrr\brdrs\brdrw20\brdrcf6 \clpadt140 \clpadl180 \clpadb140 \clpadr180 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 Tracker\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 \'97\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 \'97\cell 
+\pard\intbl\itap1\pardeftab720\partightenfactor0
+\cf2 waiting / calibrated\cell \lastrow\row
+\pard\pardeftab720\sa260\partightenfactor0
+
+\fs26 \cf3 \strokec3 PIDs change; use the status commands below.\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 \strokec2 Folder layout\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs24 \cf2 \cb7 Camera Wired/\
+  README.md\
+  start-all.command\
+  status.command\
+  open-dashboard.command\
+  code/\
+    drone_tracker.py      -> live symlink\
+    drone_photo.py        -> live symlink\
+    viewer.py             -> live symlink\
+    WiredCamera.command   -> live symlink\
+    camctl.py             -> live symlink\
+    start.sh              -> live symlink\
+    StartDroneDetector.command -> live symlink\
+  config/\
+    ptz_calibration.json  -> live symlink\
+  docs/\
+    DRONE_TRACKING_HANDOFF.md   (older, historical)\
+  prompts/\
+    CODE_REVIEW_PROMPT.md       (historical review prompt)\
+  tests/\
+    test_drone.jpg\
+    test_small_drone.jpg\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\fs30 \cf2 \cb1 The OWL-ViT model and Python virtualenv are not copied into this folder:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs24 \cf2 \cb7 Model: /Users/namo/Documents/Codex/2026-11-24/new-chat-6/work/owlvit-photo\
+Venv:  /Users/namo/Documents/Codex/2026-11-24/new-chat-6/work/clip-photo-test/bin/python\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 \cb1 How to start / check\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs24 \cf2 \cb7 # Start anything that is missing\
+"/Users/namo/Documents/Default Project/Camera Wired/start-all.command"\
+\
+# Check ports, camera, viewer, detector, tracker\
+"/Users/namo/Documents/Default Project/Camera Wired/status.command"\
+\
+# Open the dashboard\
+"/Users/namo/Documents/Default Project/Camera Wired/open-dashboard.command"\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\fs30 \cf2 \cb1 Manual restarts:\
+\pard\pardeftab720\partightenfactor0
+
+\f2\fs24 \cf2 \cb7 # Viewer\
+cd "/Users/namo/Documents/Default Project"\
+python3 viewer.py\
+\
+# Detector\
+cd "/Users/namo/Documents/Codex/2026-11-24/new-chat-6"\
+nohup work/clip-photo-test/bin/python drone_photo.py --port 8100 \\\
+  > /tmp/drone_detector_8100.log 2>&1 &\
+\
+# Dashboard\
+cd "/Users/namo/Documents/Default Project"\
+DASHBOARD_PORT=55729 nohup \\\
+  "/Users/namo/Documents/Codex/2026-11-26/do-u-have-the/WiredCamera.command" \\\
+  > /tmp/wired_camera_dashboard.log 2>&1 &\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 \cb1 How it works\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\partightenfactor0
+\ls1\ilvl0
+\fs30 \cf2 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	1	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Start detection
+\f1\b0  in the dashboard. The server calls the detector 
+\f2\fs24 \cb5 /track/home
+\f1\fs30 \cb1 , which sends the camera to the ONVIF 
+\f2\fs24 \cb5 watching
+\f1\fs30 \cb1  preset 
+\f2\fs24 \cb5 presetnum_0079
+\f1\fs30 \cb1 .\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\partightenfactor0
+\ls1\ilvl0\cf2 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	2	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 The dashboard server owns 
+\f0\b one detection worker
+\f1\b0 . It reads viewer snapshots and calls the detector 
+\f2\fs24 \cb5 /track
+\f1\fs30 \cb1  continuously.\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	3	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 The detector runs OWL-ViT with the prompts 
+\f3\i a drone, a quadcopter, a toy drone, a UAV
+\f1\i0 . Full-frame threshold is 0.08; scores between 0.08 and 0.12 get a crop-verification pass.\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	4	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 The tracker centers the drone using the centre of the red detection box. Horizontal and vertical dead zones are 5% each.\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	5	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Centering is 
+\f0\b one 0.20 s pulse per fresh detection
+\f1\b0 , followed by a stop and a 0.25 s settle wait. The box is animated between detections at 60 fps.\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	6	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 When the drone is lost, the camera stops and holds still. Search and pursuit are intentionally removed.\
+\ls1\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	7	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 If the camera is moving, the tracker ignores frames captured before the pulse stopped plus the settle period.\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 Recent fixes\
+\pard\pardeftab720\sa120\partightenfactor0
+
+\fs32 \cf2 1. Cross-process frame timestamps\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\b0\fs30 \cf2 The new build initially used 
+\f2\fs24 \cb5 time.monotonic()
+\f1\fs30 \cb1  for frame timestamps. On this Python/macOS setup, different processes have different monotonic epochs, so the detector rejected every frame as future/stale and returned \'93Choose a JPEG\'85\'94.\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f0\b \cf2 Fix:
+\f1\b0  viewer publishes wall-clock 
+\f2\fs24 \cb5 X-Frame-Time
+\f1\fs30 \cb1 ; detector computes the real age with wall clock, then converts to its own monotonic time before passing the frame to the tracker. The dashboard also uses wall clock for frame age. Do not change these back to raw 
+\f2\fs24 \cb5 time.monotonic()
+\f1\fs30 \cb1  across processes.\
+\pard\pardeftab720\sa120\partightenfactor0
+
+\f0\b\fs32 \cf2 2. One worker, no queue\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\b0\fs30 \cf2 Previously every dashboard tab ran its own 
+\f2\fs24 \cb5 /check
+\f1\fs30 \cb1  loop and queued inference behind a shared detector lock. That caused 1.6\'962.8 s responses and the 2\'963 s box lag.\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f0\b \cf2 Fix:
+\f1\b0  the dashboard server now has one 
+\f2\fs24 \cb5 DetectionWorker
+\f1\fs30 \cb1 . Tabs call 
+\f2\fs24 \cb5 /latest
+\f1\fs30 \cb1  and only read the latest result. The worker sends 
+\f2\fs24 \cb5 X-Want-Image: 0
+\f1\fs30 \cb1 , so the detector skips drawing/JPEG encoding.\
+\pard\pardeftab720\sa120\partightenfactor0
+
+\f0\b\fs32 \cf2 3. Stale-frame protection\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\b0\fs30 \cf2 The detector drops frames older than 0.8 s or frames older than the tracker\'92s 
+\f2\fs24 \cb5 frame_cutoff
+\f1\fs30 \cb1 . The browser uses 
+\f2\fs24 \cb5 frame_age
+\f1\fs30 \cb1  to timestamp the box and extrapolate it smoothly.\
+\pard\pardeftab720\sa120\partightenfactor0
+
+\f0\b\fs32 \cf2 4. PTZ acknowledgement\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\b0\fs30 \cf2 Viewer PTZ start/stop/goto calls now return camera acknowledgement. The watchdog retries an unconfirmed stop; the tracker can report a failed stop.\
+\pard\pardeftab720\sa120\partightenfactor0
+
+\f0\b\fs32 \cf2 5. Detection recall\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\b0\fs30 \cf2 Drone-specific prompts and the low-confidence crop verification improve small-drone recall while rejecting desk/person false positives. 
+\f2\fs24 \cb5 X-Detect-Score
+\f1\fs30 \cb1  and 
+\f2\fs24 \cb5 X-Detect-Ms
+\f1\fs30 \cb1  are returned for diagnostics.\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 Known issues / what to watch\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\partightenfactor0
+\ls2\ilvl0
+\fs30 \cf2 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Overshoot damping was removed
+\f1\b0  in this build. When the box is inside the dead zone, the code resets the correction scale to 1.0 instead of keeping a halved scale. If centering oscillates, re-add the halving in 
+\f2\fs24 \cb5 drone_tracker.py
+\f1\fs30 \cb1  in 
+\f2\fs24 \cb5 _queue_center_pulse
+\f1\fs30 \cb1 .\
+\ls2\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 One owner tab.
+\f1\b0  A second dashboard tab can view the latest result but cannot control the camera; its Stop button does not stop the owner.\
+\ls2\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 No absolute PTZ readback.
+\f1\b0  Camera pose is dead-reckoned and re-anchored on detections.\
+\ls2\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Camera is mounted upside down
+\f1\b0  in the final orientation. The dashboard and viewer rotate the image and detection canvas 180\'b0. Do not remove that rotation unless the camera is physically inverted again.\
+\ls2\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 No search/reacquisition.
+\f1\b0  If the drone leaves the current view, the camera stays still; the drone must re-enter view.\
+\ls2\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Camera credentials
+\f1\b0  are in 
+\f2\fs24 \cb5 viewer.py
+\f1\fs30 \cb1 . Do not upload or share this folder without redacting them.\
+\ls2\ilvl0
+\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Model/venv paths
+\f1\b0  are live paths outside this folder; this folder alone is not a standalone install.\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 For another AI\
+\pard\pardeftab720\sa300\partightenfactor0
+
+\f1\b0\fs30 \cf2 Read this document and 
+\f2\fs24 \cb5 README.md
+\f1\fs30 \cb1  first. Then inspect the live files through 
+\f2\fs24 \cb5 code/
+\f1\fs30 \cb1 . Do not copy the code elsewhere and edit the copies; use the symlinks so changes affect the running project. Use one dashboard tab and check 
+\f2\fs24 \cb5 status.command
+\f1\fs30 \cb1  before changing services.\
+If reviewing the 2\'963 second box lag, focus on:\
+\pard\tx220\tx720\pardeftab720\li720\fi-720\partightenfactor0
+\ls3\ilvl0\cf2 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 the single 
+\f2\fs24 \cb5 DetectionWorker
+\f1\fs30 \cb1  in 
+\f2\fs24 \cb5 WiredCamera.command
+\f1\fs30 \cb1 ;\
+\ls3\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 frame IDs/timestamps and stale-frame dropping in 
+\f2\fs24 \cb5 viewer.py
+\f1\fs30 \cb1  and 
+\f2\fs24 \cb5 drone_photo.py
+\f1\fs30 \cb1 ;\
+\ls3\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 the browser box interpolation in the dashboard;\
+\ls3\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 the pulse state machine in 
+\f2\fs24 \cb5 drone_tracker.py
+\f1\fs30 \cb1 ;\
+\ls3\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 whether more than one tab/loop is active.\
+\pard\pardeftab720\sa160\partightenfactor0
+
+\f0\b\fs40 \cf2 Useful diagnostics\
+\pard\pardeftab720\partightenfactor0
+
+\f2\b0\fs24 \cf2 \cb7 curl -s http://127.0.0.1:8090/status\
+curl -s http://127.0.0.1:8090/snap -D - -o /dev/null\
+curl -s http://127.0.0.1:8100/track/status\
+curl -s -X POST -H 'Content-Type: image/jpeg' \\\
+  -H 'X-Auto-Track: 0' -H 'X-Frame-Age: 0' -H 'X-Want-Image: 0' \\\
+  --data-binary @tests/test_drone.jpg http://127.0.0.1:8100/track -D -\
+tail -30 /tmp/drone_detector_8100.log\
+tail -30 /tmp/wired_camera_dashboard.log\
+\pard\pardeftab720\sa260\partightenfactor0
+
+\f1\fs26 \cf3 \cb1 \strokec3 End of document.\
+}

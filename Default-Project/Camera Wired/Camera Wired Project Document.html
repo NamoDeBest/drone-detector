@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Camera Wired — Project Document</title>
+<style>
+body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1d2430;max-width:860px;margin:40px auto;padding:0 24px}
+h1{font-size:34px;letter-spacing:-.03em;margin:0 0 6px}h2{font-size:20px;margin:28px 0 8px;border-bottom:1px solid #d8dee8;padding-bottom:4px}
+h3{font-size:16px;margin:18px 0 6px}code,pre{font:12px/1.45 ui-monospace,Menlo,monospace}
+code{background:#eef1f6;padding:1px 4px;border-radius:4px}pre{background:#f5f7fa;padding:12px;border-radius:8px;overflow:auto;border:1px solid #e1e6ee}
+table{border-collapse:collapse;width:100%;margin:10px 0}th,td{border:1px solid #d8dee8;padding:7px 9px;text-align:left;vertical-align:top}th{background:#eef1f6}
+.note{background:#fff8e6;border-left:4px solid #d89b24;padding:10px 14px;margin:14px 0}.warn{background:#fff0f0;border-left:4px solid #c94040;padding:10px 14px;margin:14px 0}
+.small{color:#687386;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Camera Wired — Project Document</h1>
+<p class="small">Last updated: 2026-12-04 · Current camera stack</p>
+
+<h2>What this is</h2>
+<p>This is the handoff document for the local wired PTZ drone-tracking system. It describes the running services, code layout, current behavior, recent fixes, and how another AI or developer should continue.</p>
+
+<div class="note"><strong>Start here:</strong> The live source files are symlinked inside <code>Camera Wired/code/</code>. Editing those files edits the running project. The copy of this document and <code>README.md</code> live in the same folder.</p></div>
+
+<h2>Current running state</h2>
+<table>
+<tr><th>Component</th><th>Address</th><th>Current PID</th><th>Status</th></tr>
+<tr><td>Camera viewer</td><td>http://127.0.0.1:8090</td><td>13806</td><td>online, live RTSP → MJPEG</td></tr>
+<tr><td>Drone detector</td><td>http://127.0.0.1:8100</td><td>13808</td><td>online, OWL-ViT + FilterPy</td></tr>
+<tr><td>Dashboard</td><td><strong>http://127.0.0.1:55729/</strong></td><td>2477</td><td>online, fixed port</td></tr>
+<tr><td>Camera</td><td>192.168.1.2</td><td>—</td><td>reachable, ONVIF profile <code>protoken_ch0001</code></td></tr>
+<tr><td>Tracker</td><td>—</td><td>—</td><td>waiting / calibrated</td></tr>
+</table>
+<p class="small">PIDs change; use the status commands below.</p>
+
+<h2>Folder layout</h2>
+<pre>Camera Wired/
+  README.md
+  start-all.command
+  status.command
+  open-dashboard.command
+  code/
+    drone_tracker.py      -> live symlink
+    drone_photo.py        -> live symlink
+    viewer.py             -> live symlink
+    WiredCamera.command   -> live symlink
+    camctl.py             -> live symlink
+    start.sh              -> live symlink
+    StartDroneDetector.command -> live symlink
+  config/
+    ptz_calibration.json  -> live symlink
+  docs/
+    DRONE_TRACKING_HANDOFF.md   (older, historical)
+  prompts/
+    CODE_REVIEW_PROMPT.md       (historical review prompt)
+  tests/
+    test_drone.jpg
+    test_small_drone.jpg</pre>
+
+<p>The OWL-ViT model and Python virtualenv are not copied into this folder:</p>
+<pre>Model: /Users/namo/Documents/Codex/2026-11-24/new-chat-6/work/owlvit-photo
+Venv:  /Users/namo/Documents/Codex/2026-11-24/new-chat-6/work/clip-photo-test/bin/python</pre>
+
+<h2>How to start / check</h2>
+<pre># Start anything that is missing
+"/Users/namo/Documents/Default Project/Camera Wired/start-all.command"
+
+# Check ports, camera, viewer, detector, tracker
+"/Users/namo/Documents/Default Project/Camera Wired/status.command"
+
+# Open the dashboard
+"/Users/namo/Documents/Default Project/Camera Wired/open-dashboard.command"</pre>
+
+<p>Manual restarts:</p>
+<pre># Viewer
+cd "/Users/namo/Documents/Default Project"
+python3 viewer.py
+
+# Detector
+cd "/Users/namo/Documents/Codex/2026-11-24/new-chat-6"
+nohup work/clip-photo-test/bin/python drone_photo.py --port 8100 \
+  > /tmp/drone_detector_8100.log 2>&1 &
+
+# Dashboard
+cd "/Users/namo/Documents/Default Project"
+DASHBOARD_PORT=55729 nohup \
+  "/Users/namo/Documents/Codex/2026-11-26/do-u-have-the/WiredCamera.command" \
+  > /tmp/wired_camera_dashboard.log 2>&1 &</pre>
+
+<h2>How it works</h2>
+<ol>
+<li><strong>Start detection</strong> in the dashboard. The server calls the detector <code>/track/home</code>, which sends the camera to the ONVIF <code>watching</code> preset <code>presetnum_0079</code>.</li>
+<li>The dashboard server owns <strong>one detection worker</strong>. It reads viewer snapshots and calls the detector <code>/track</code> continuously.</li>
+<li>The detector runs OWL-ViT with the prompts <em>a drone, a quadcopter, a toy drone, a UAV</em>. Full-frame threshold is 0.08; scores between 0.08 and 0.12 get a crop-verification pass.</li>
+<li>The tracker centers the drone using the centre of the red detection box. Horizontal and vertical dead zones are 5% each.</li>
+<li>Centering is <strong>one 0.20 s pulse per fresh detection</strong>, followed by a stop and a 0.25 s settle wait. The box is animated between detections at 60 fps.</li>
+<li>When the drone is lost, the camera stops and holds still. Search and pursuit are intentionally removed.</li>
+<li>If the camera is moving, the tracker ignores frames captured before the pulse stopped plus the settle period.</li>
+</ol>
+
+<h2>Recent fixes</h2>
+<h3>1. Cross-process frame timestamps</h3>
+<p>The new build initially used <code>time.monotonic()</code> for frame timestamps. On this Python/macOS setup, different processes have different monotonic epochs, so the detector rejected every frame as future/stale and returned “Choose a JPEG…”.</p>
+<p><strong>Fix:</strong> viewer publishes wall-clock <code>X-Frame-Time</code>; detector computes the real age with wall clock, then converts to its own monotonic time before passing the frame to the tracker. The dashboard also uses wall clock for frame age. Do not change these back to raw <code>time.monotonic()</code> across processes.</p>
+
+<h3>2. One worker, no queue</h3>
+<p>Previously every dashboard tab ran its own <code>/check</code> loop and queued inference behind a shared detector lock. That caused 1.6–2.8 s responses and the 2–3 s box lag.</p>
+<p><strong>Fix:</strong> the dashboard server now has one <code>DetectionWorker</code>. Tabs call <code>/latest</code> and only read the latest result. The worker sends <code>X-Want-Image: 0</code>, so the detector skips drawing/JPEG encoding.</p>
+
+<h3>3. Stale-frame protection</h3>
+<p>The detector drops frames older than 0.8 s or frames older than the tracker’s <code>frame_cutoff</code>. The browser uses <code>frame_age</code> to timestamp the box and extrapolate it smoothly.</p>
+
+<h3>4. PTZ acknowledgement</h3>
+<p>Viewer PTZ start/stop/goto calls now return camera acknowledgement. The watchdog retries an unconfirmed stop; the tracker can report a failed stop.</p>
+
+<h3>5. Detection recall</h3>
+<p>Drone-specific prompts and the low-confidence crop verification improve small-drone recall while rejecting desk/person false positives. <code>X-Detect-Score</code> and <code>X-Detect-Ms</code> are returned for diagnostics.</p>
+
+<h2>Known issues / what to watch</h2>
+<ul>
+<li><strong>Overshoot damping was removed</strong> in this build. When the box is inside the dead zone, the code resets the correction scale to 1.0 instead of keeping a halved scale. If centering oscillates, re-add the halving in <code>drone_tracker.py</code> in <code>_queue_center_pulse</code>.</li>
+<li><strong>One owner tab.</strong> A second dashboard tab can view the latest result but cannot control the camera; its Stop button does not stop the owner.</li>
+<li><strong>No absolute PTZ readback.</strong> Camera pose is dead-reckoned and re-anchored on detections.</li>
+<li><strong>Camera is mounted upside down</strong> in the final orientation. The dashboard and viewer rotate the image and detection canvas 180°. Do not remove that rotation unless the camera is physically inverted again.</li>
+<li><strong>No search/reacquisition.</strong> If the drone leaves the current view, the camera stays still; the drone must re-enter view.</li>
+<li><strong>Camera credentials</strong> are in <code>viewer.py</code>. Do not upload or share this folder without redacting them.</li>
+<li><strong>Model/venv paths</strong> are live paths outside this folder; this folder alone is not a standalone install.</li>
+</ul>
+
+<h2>For another AI</h2>
+<p>Read this document and <code>README.md</code> first. Then inspect the live files through <code>code/</code>. Do not copy the code elsewhere and edit the copies; use the symlinks so changes affect the running project. Use one dashboard tab and check <code>status.command</code> before changing services.</p>
+
+<p>If reviewing the 2–3 second box lag, focus on:</p>
+<ul>
+<li>the single <code>DetectionWorker</code> in <code>WiredCamera.command</code>;</li>
+<li>frame IDs/timestamps and stale-frame dropping in <code>viewer.py</code> and <code>drone_photo.py</code>;</li>
+<li>the browser box interpolation in the dashboard;</li>
+<li>the pulse state machine in <code>drone_tracker.py</code>;</li>
+<li>whether more than one tab/loop is active.</li>
+</ul>
+
+<h2>Useful diagnostics</h2>
+<pre>curl -s http://127.0.0.1:8090/status
+curl -s http://127.0.0.1:8090/snap -D - -o /dev/null
+curl -s http://127.0.0.1:8100/track/status
+curl -s -X POST -H 'Content-Type: image/jpeg' \
+  -H 'X-Auto-Track: 0' -H 'X-Frame-Age: 0' -H 'X-Want-Image: 0' \
+  --data-binary @tests/test_drone.jpg http://127.0.0.1:8100/track -D -
+tail -30 /tmp/drone_detector_8100.log
+tail -30 /tmp/wired_camera_dashboard.log</pre>
+
+<p class="small">End of document.</p>
+</body>
+</html>

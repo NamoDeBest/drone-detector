@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>GPS Check — GY-GPS6MV2</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div class="page">
+
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none">
+          <circle cx="24" cy="24" r="16" stroke="currentColor" stroke-width="1.4" opacity=".35"/>
+          <circle cx="24" cy="24" r="8" stroke="currentColor" stroke-width="1.4" opacity=".6"/>
+          <path d="M24 14v20M14 24h20" stroke="currentColor" stroke-width="1.1" opacity=".35"/>
+          <circle cx="24" cy="24" r="2.4" fill="currentColor"/>
+          <circle cx="34.5" cy="13.5" r="3.1" fill="currentColor"/>
+          <path d="M34.5 13.5 30 18" stroke="currentColor" stroke-width="2"/>
+        </svg>
+      </div>
+      <div>
+        <p class="kicker">Bench instrument <span>·</span> NMEA 0183</p>
+        <h1>GPS Check</h1>
+        <p class="brand-sub">GY-GPS6MV2 <span class="arrow">→</span> W55RP20-EVB-Pico</p>
+      </div>
+    </div>
+    <div class="chips" aria-label="Connection status">
+      <span class="chip" id="chipLink"><span class="chip-dot"></span><span class="chip-text">USB</span></span>
+      <span class="chip" id="chipFix"><span class="chip-dot"></span><span class="chip-text">NO FIX</span></span>
+      <span class="chip chip-demo" id="chipDemo" hidden><span class="chip-dot"></span><span class="chip-text">DEMO</span></span>
+    </div>
+  </header>
+
+  <main>
+
+    <section class="verdict is-idle" id="verdict" aria-live="polite">
+      <div class="verdict-main">
+        <div class="verdict-glyph" id="verdictGlyph" aria-hidden="true">…</div>
+        <div class="verdict-copy">
+          <p class="kicker">Test result</p>
+          <h2 id="verdictTitle">Connecting to the dashboard</h2>
+          <p id="verdictText">Starting the local GPS service…</p>
+          <p class="verdict-note" id="verdictNote" hidden></p>
+        </div>
+      </div>
+      <div class="verdict-metrics">
+        <div>
+          <span>Last NMEA</span>
+          <strong id="statAge">—</strong>
+        </div>
+        <div>
+          <span>Data rate</span>
+          <strong id="statRate">—</strong>
+        </div>
+        <div>
+          <span>Checksums</span>
+          <strong id="statChecksum">—</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="check-strip" aria-label="Test checklist">
+      <div class="check" id="checkLink" data-state="idle">
+        <span class="check-icon" aria-hidden="true">·</span>
+        <div>
+          <span class="check-name">Board link</span>
+          <strong class="check-value" id="checkLinkValue">searching</strong>
+        </div>
+      </div>
+      <div class="check" id="checkData" data-state="idle">
+        <span class="check-icon" aria-hidden="true">·</span>
+        <div>
+          <span class="check-name">NMEA data</span>
+          <strong class="check-value" id="checkDataValue">waiting</strong>
+        </div>
+      </div>
+      <div class="check" id="checkValid" data-state="idle">
+        <span class="check-icon" aria-hidden="true">·</span>
+        <div>
+          <span class="check-name">Checksums</span>
+          <strong class="check-value" id="checkValidValue">waiting</strong>
+        </div>
+      </div>
+      <div class="check" id="checkFix" data-state="idle">
+        <span class="check-icon" aria-hidden="true">·</span>
+        <div>
+          <span class="check-name">Position fix</span>
+          <strong class="check-value" id="checkFixValue">waiting</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+
+      <article class="card pos-card">
+        <div class="card-head">
+          <div>
+            <p class="kicker">Position</p>
+            <h2>Current fix</h2>
+          </div>
+          <span class="badge" id="fixBadge">NO FIX</span>
+        </div>
+
+        <div class="empty-fix" id="noFix">
+          <div class="radar-mini" aria-hidden="true"><span></span></div>
+          <strong id="noFixTitle">Waiting for NMEA</strong>
+          <p id="noFixText">Power the GPS and give it a clear view of the sky.</p>
+        </div>
+
+        <div class="fix-data" id="fixData" hidden>
+          <div class="coord-row">
+            <div class="coord">
+              <span>Latitude</span>
+              <strong id="latValue">—</strong>
+            </div>
+            <div class="coord">
+              <span>Longitude</span>
+              <strong id="lonValue">—</strong>
+            </div>
+          </div>
+          <div class="metric-row">
+            <div><span>Altitude</span><strong id="altValue">—</strong><small>m MSL</small></div>
+            <div><span>Speed</span><strong id="speedValue">—</strong><small>km/h</small></div>
+            <div><span>Course</span><strong id="courseValue">—</strong><small>degrees true</small></div>
+          </div>
+        </div>
+
+        <div class="card-foot">
+          <span id="posMeta">Waiting for NMEA…</span>
+          <a class="text-link" id="mapLink" href="#" target="_blank" rel="noopener" hidden>Open in maps ↗</a>
+        </div>
+      </article>
+
+      <article class="card sky-card">
+        <div class="card-head">
+          <div>
+            <p class="kicker">Satellites</p>
+            <h2 id="skyTitle">No satellites yet</h2>
+          </div>
+          <div class="sky-count">
+            <strong id="satUsedValue">0</strong>
+            <span>used <span class="slash">/</span> <b id="satViewValue">0</b> view</span>
+          </div>
+        </div>
+
+        <div class="sky-wrap">
+          <svg id="skyPlot" viewBox="0 0 320 320" role="img" aria-label="Satellite sky plot">
+            <defs>
+              <radialGradient id="skyGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#39d98a" stop-opacity=".09"/>
+                <stop offset="100%" stop-color="#39d98a" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <circle cx="160" cy="160" r="142" fill="url(#skyGlow)"/>
+            <circle class="sky-ring" cx="160" cy="160" r="142"/>
+            <circle class="sky-ring" cx="160" cy="160" r="94"/>
+            <circle class="sky-ring" cx="160" cy="160" r="47"/>
+            <line class="sky-axis" x1="18" y1="160" x2="302" y2="160"/>
+            <line class="sky-axis" x1="160" y1="18" x2="160" y2="302"/>
+            <text class="sky-dir" x="160" y="12">N</text>
+            <text class="sky-dir" x="310" y="164">E</text>
+            <text class="sky-dir" x="160" y="316">S</text>
+            <text class="sky-dir" x="10" y="164">W</text>
+            <text class="sky-elev" x="166" y="74">30°</text>
+            <text class="sky-elev" x="166" y="120">60°</text>
+            <g id="skySats"></g>
+          </svg>
+          <div class="sky-empty" id="skyEmpty">Waiting for satellite details…</div>
+        </div>
+
+        <div class="sat-bars" id="satBars">
+          <p class="muted-line">GSV satellite signal levels will appear here.</p>
+        </div>
+      </article>
+
+      <article class="card map-card">
+        <div class="card-head">
+          <div>
+            <p class="kicker">Live map</p>
+            <h2>Where the receiver is</h2>
+          </div>
+          <label class="follow">
+            <input type="checkbox" id="follow" checked>
+            <span>Follow</span>
+          </label>
+        </div>
+        <div class="map-wrap">
+          <div id="map"></div>
+          <div class="map-overlay" id="mapEmpty">Waiting for a position fix…</div>
+        </div>
+      </article>
+
+      <article class="card clock-card">
+        <div class="card-head">
+          <div>
+            <p class="kicker">Receiver</p>
+            <h2>Time &amp; quality</h2>
+          </div>
+          <span class="mini-state" id="clockState">waiting</span>
+        </div>
+        <div class="utc-row">
+          <div>
+            <span>UTC</span>
+            <strong id="utcValue">--:--:--</strong>
+          </div>
+          <div>
+            <span>Date</span>
+            <strong id="dateValue">—</strong>
+          </div>
+        </div>
+        <div class="quality-row">
+          <div><span>Quality</span><strong id="qualityValue">—</strong></div>
+          <div><span>HDOP</span><strong id="hdopValue">—</strong></div>
+          <div><span>Talkers</span><strong id="talkersValue">—</strong></div>
+        </div>
+      </article>
+
+      <article class="card diag-card">
+        <div class="card-head">
+          <div>
+            <p class="kicker">Diagnosis</p>
+            <h2>What to check</h2>
+          </div>
+        </div>
+        <div class="diag-list" id="diagList">
+          <div class="diag-item"><span class="diag-dot"></span><div><strong>Starting…</strong><p>Waiting for the service.</p></div></div>
+        </div>
+        <div class="board-log" id="boardLogWrap" hidden>
+          <span>Board messages</span>
+          <pre id="boardLog"></pre>
+        </div>
+      </article>
+
+      <article class="card wiring-card">
+        <div class="card-head">
+          <div>
+            <p class="kicker">Wiring</p>
+            <h2>GPS → Pico</h2>
+          </div>
+          <span class="mini-state">3V3</span>
+        </div>
+        <table class="wire-table">
+          <thead>
+            <tr><th>GY-GPS6MV2</th><th>W55RP20-EVB-Pico</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><i class="wire red"></i>VCC <small>red</small></td><td>3V3</td></tr>
+            <tr><td><i class="wire grey"></i>GND <small>grey</small></td><td>GND</td></tr>
+            <tr><td><i class="wire yellow"></i>TX <small>yellow</small></td><td>GP5 <em>UART1 RX</em></td></tr>
+            <tr><td><i class="wire green"></i>RX <small>green</small></td><td>GP4 <em>UART1 TX</em></td></tr>
+          </tbody>
+        </table>
+        <p class="wire-note">TX and RX must cross. The GPS transmits on <strong>GP5</strong>; GP4 is only used to send commands back to the module.</p>
+      </article>
+
+      <details class="card raw-card" id="rawPanel">
+        <summary>
+          <span class="summary-title">Raw NMEA</span>
+          <span class="summary-meta" id="rawSummary">0 sentences</span>
+          <span class="summary-caret" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="raw-toolbar">
+          <span id="rawStatus">Waiting for data…</span>
+          <div class="raw-actions">
+            <button type="button" id="pauseLog">Pause</button>
+            <a href="/api/log" download="gps-log.nmea">Download .nmea</a>
+          </div>
+        </div>
+        <pre id="rawLog">Waiting for NMEA sentences…</pre>
+      </details>
+
+    </section>
+
+  </main>
+
+  <footer>
+    <span>Local dashboard <span class="dim">·</span> no cloud</span>
+    <span id="footerPort">serial: auto-detect</span>
+    <span>GY-GPS6MV2 <span class="dim">·</span> u-blox NEO-6M</span>
+  </footer>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

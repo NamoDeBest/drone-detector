@@ -1,0 +1,5 @@
+#!/bin/sh
+# Auto-select and create the SemVer tag for this commit.
+set -eu
+root=$(git rev-parse --show-toplevel)
+python3 "$root/tools/version.py" autotag >/dev/null

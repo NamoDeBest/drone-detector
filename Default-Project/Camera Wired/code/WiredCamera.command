@@ -1,0 +1,1 @@
+/Users/namo/Documents/Codex/2026-11-26/do-u-have-the/WiredCamera.command
