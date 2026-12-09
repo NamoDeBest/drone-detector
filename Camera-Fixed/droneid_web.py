@@ -821,6 +821,7 @@ PAGE = r"""<!doctype html>
   .camform label{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:14px;
                  text-transform:none;letter-spacing:.01em}
   .gpsline{padding:10px 16px;font-size:14px;border-top:1px solid var(--line);line-height:1.45}
+  .gpsline.error{color:#ff8894;font-weight:600}
   .gpsline.ok{color:var(--green)}
   .gpsline.warn{color:var(--amber)}
   .camform input,.camform select{background:#15181d;border:1px solid var(--line);border-radius:8px;
@@ -1146,12 +1147,21 @@ function fillCameraForm(cam){
 function renderGpsLine(cam, gps){
   const el = $("cam-gps");
   if (!el || !cam) return;
+  gps = gps || cam.gps || {};
+  if (gps.checked_at && (!gps.available || !gps.connected)) {
+    el.className = "gpsline error";
+    const message = gps.available
+      ? "Camera GPS disconnected. Plug the GPS receiver into the Mac."
+      : "Camera GPS status unavailable. Check the GPS service and USB connection.";
+    el.textContent = message + " " + (cam.position_warning ||
+      (cam.position_source === "manual" ? "Using the saved manual camera site." : ""));
+    return;
+  }
   if (cam.position_warning) {
     el.className = "gpsline warn";
     el.textContent = cam.position_warning;
     return;
   }
-  gps = gps || cam.gps || {};
   const manual = (cam.manual_lat !== null && cam.manual_lat !== undefined &&
                   cam.manual_lon !== null && cam.manual_lon !== undefined)
     ? fmt(cam.manual_lat, 6) + ", " + fmt(cam.manual_lon, 6)
