@@ -665,7 +665,7 @@ class GpsWatcher(threading.Thread):
                 error = data.get("error")
                 if not fix:
                     if connected:
-                        error = error or "GPS connected - waiting for a satellite fix"
+                        error = error or "Camera GPS position unavailable"
                     else:
                         error = error or "No GPS data - switch to manual camera location"
                 self.state.update_gps(
@@ -1148,18 +1148,24 @@ function renderGpsLine(cam, gps){
   const el = $("cam-gps");
   if (!el || !cam) return;
   gps = gps || cam.gps || {};
-  if (gps.checked_at && (!gps.available || !gps.connected)) {
-    el.className = "gpsline error";
-    const message = gps.available
-      ? "Camera GPS disconnected. Plug the GPS receiver into the Mac."
-      : "Camera GPS status unavailable. Check the GPS service and USB connection.";
-    el.textContent = message + " " + (cam.position_warning ||
-      (cam.position_source === "manual" ? "Using the saved manual camera site." : ""));
+  if (!gps.checked_at) {
+    el.className = "gpsline warn";
+    el.textContent = "Checking camera GPS…";
     return;
   }
-  if (cam.position_warning) {
-    el.className = "gpsline warn";
-    el.textContent = cam.position_warning;
+  if (!gps.available || !gps.connected || !gps.fix) {
+    el.className = "gpsline error";
+    let message;
+    if (!gps.available) {
+      message = "Camera GPS status unavailable. Check the GPS service.";
+    } else if (!gps.connected || gps.age_s == null || gps.age_s > 5) {
+      message = "No recent camera GPS data. Check that the GPS receiver is plugged in.";
+    } else {
+      message = "Camera GPS data received. Waiting for a satellite fix.";
+    }
+    el.textContent = [message, cam.position_warning ||
+      (cam.position_source === "manual" ? "Using the saved manual camera site." : "")]
+      .filter(Boolean).join(" ");
     return;
   }
   const manual = (cam.manual_lat !== null && cam.manual_lat !== undefined &&
@@ -1184,23 +1190,7 @@ function renderGpsLine(cam, gps){
     return;
   }
   el.className = "gpsline warn";
-  if (!gps.available) {
-    el.textContent = "No GPS data (" + (gps.error || "GPS dashboard offline") +
-      "). " + (manual
-        ? "Using the manual camera site " + manual + "."
-        : "Enter a manual latitude/longitude below.") +
-      " Connect the GPS, or switch Position source to Manual only.";
-  } else if (gps.connected) {
-    el.textContent = "GPS connected but no satellite fix yet" +
-      (manual ? " \u2014 using manual site " + manual + "." :
-        " \u2014 enter a manual site below.") +
-      " Put the antenna outside with a clear sky view, or switch to Manual only.";
-  } else {
-    el.textContent = "GPS not connected" +
-      (manual ? " \u2014 using manual site " + manual + "." :
-        " \u2014 enter a manual site below.") +
-      " Plug in the GPS receiver, or switch Position source to Manual only.";
-  }
+  el.textContent = cam.position_warning || "Waiting for a usable camera position.";
 }
 
 async function saveCameraForm(){
