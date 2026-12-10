@@ -383,6 +383,7 @@ class DroneTracker:
         self.last_pulse_end = 0.0
         self.last_servo_capture = 0.0
         self.center_hold = False
+        self.release_since = [None, None]
         self.confirm_error = None
         self.active_direction = (0, 0)
         self.cancel_pulse = False
@@ -566,19 +567,28 @@ class DroneTracker:
         gap = captured_at - self.last_servo_capture
         self.last_servo_capture = captured_at
         self.confirm_error = (u, v)
+        if self.center_hold:
+            # Near centre, a detector box can drift to one side for a few frames.
+            # Time each axis separately so unrelated shifts cannot add up.
+            released = []
+            for axis, (error, zone) in enumerate(((u, self.cfg.center_deadzone_u),
+                                                  (v, self.cfg.center_deadzone_v))):
+                prior = previous[axis] if previous is not None else 0.0
+                continuous = gap <= 0.8 and error * prior > 0 and abs(prior) > 1.2 * zone
+                if abs(error) <= 1.2 * zone:
+                    self.release_since[axis] = None
+                elif not continuous or self.release_since[axis] is None:
+                    self.release_since[axis] = captured_at
+                since = self.release_since[axis]
+                released.append(continuous and since is not None and
+                                (abs(error) > 2.4 * zone or captured_at - since >= 0.7))
+            if not any(released):
+                return
+            u = u if released[0] else 0.0
+            v = v if released[1] else 0.0
+            self.center_hold = False
         if previous is None or gap > 0.8:
             return
-        if self.center_hold:
-            # A persistent offset on either axis should release the hold,
-            # even when the drone is stationary. Ignore alternating box jitter.
-            outside = any(
-                current * prior > 0 and min(abs(current), abs(prior)) > 1.2 * zone
-                for current, prior, zone in (
-                    (u, previous[0], self.cfg.center_deadzone_u),
-                    (v, previous[1], self.cfg.center_deadzone_v)))
-            if not outside:
-                return
-            self.center_hold = False
         # Two settled measurements must agree on the side of centre for each axis.
         if u * previous[0] <= 0 or abs(previous[0]) <= self.cfg.center_deadzone_u:
             u = 0.0

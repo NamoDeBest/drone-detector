@@ -188,10 +188,19 @@ class CenteringTests(unittest.TestCase):
     def test_stationary_offset_releases_hold_in_each_direction(self):
         for u, v in ((.035, 0), (-.035, 0), (0, .035), (0, -.035)):
             self.measure(0, 0)
-            self.measure(u, v)
-            self.assertIsNone(self.tracker.pending_pulse)
+            for _ in range(4):
+                self.measure(u, v)
+                self.assertIsNone(self.tracker.pending_pulse)
             self.measure(u, v)
             self.assertIsNotNone(self.tracker.pending_pulse)
+
+    def test_hover_box_wobble_does_not_move_camera(self):
+        self.measure(0, 0)
+        for offset in (.038, -.04, .045, -.035) * 4:
+            for _ in range(3):
+                self.measure(offset, -offset)
+                self.assertTrue(self.tracker.center_hold)
+                self.assertIsNone(self.tracker.pending_pulse)
 
     def test_hold_through_misses_and_jitter_then_resume(self):
         self.measure(.01, -.02)
