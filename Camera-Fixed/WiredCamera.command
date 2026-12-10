@@ -110,7 +110,7 @@ label.toggle{display:flex;align-items:center;gap:8px;font-size:14px;color:#d5dbe
 #detail{padding:0 16px 14px;color:#9aa6b5;font:13px/1.4 ui-monospace,Menlo,monospace;min-height:18px}
 small{color:#b4bec7}</style><main><small>Drone Studio</small><h1>Wired camera</h1><section>
 <strong id="banner" aria-hidden="true" hidden></strong>
-<div class="view"><img id="live" alt="Live wired camera preview" hidden><canvas id="overlay" width="640" height="360" aria-hidden="true" hidden></canvas></div>
+<div class="view"><img id="live" src="http://127.0.0.1:8090/stream.mjpg" alt="Live wired camera preview"><canvas id="overlay" width="640" height="360" aria-hidden="true" hidden></canvas></div>
 <div class="controls"><button id="run">Start detection</button><button hidden id="north">North aligned · start tracking</button><button hidden id="lower">Tilt farther down</button><label class="toggle" title="Follow the visible drone. After 3 seconds out of view, use a fresh SDR coordinate."><input id="auto" type="checkbox" checked> Auto-track camera</label><label class="toggle" title="Zoom in one step when the camera is pointed at the SDR bearing but cannot see the drone"><input id="auto-zoom" type="checkbox" disabled> Auto Zoom</label><span id="zoom-status">Auto Zoom off</span><button id="cal" class="alt">Calibrate camera</button><span id="status" role="status">Ready</span></div>
 <div id="health" style="padding:0 16px 8px;color:#d5dbe4" hidden></div><div id="detail"></div></section></main>
 <script>
@@ -245,7 +245,6 @@ async function stopAll(){
 run.onclick=async()=>{
  if(cal.disabled){await stopAll();return}
  if(active){run.disabled=true;active=false;request.abort();return}
- live.src='http://127.0.0.1:8090/stream.mjpg';live.hidden=false;
  clearBox();statusText.textContent='Checking wired camera…';
  sampleId=null;owner=false;seenDrone=false;latest=null;lastBox=null;prevBox=null;
  active=true;run.textContent='Stop detection';request=new AbortController();
@@ -307,7 +306,7 @@ run.onclick=async()=>{
   if(e.name!=='AbortError'){banner.hidden=false;banner.dataset.state='lost';banner.textContent='Camera control unavailable';}}
  finally{const failed=!banner.hidden&&banner.textContent==='Camera control unavailable';
   request.abort();health.hidden=true;await stopAll();auto.disabled=false;autoZoom.disabled=true;autoZoom.checked=false;zoomStatus.textContent='Auto Zoom off';
-  if(!failed){banner.hidden=true;live.removeAttribute('src');live.hidden=true;}
+  if(!failed)banner.hidden=true;
   clearBox();active=false;run.disabled=false;run.textContent='Start detection';detail.textContent=''}
 };
 cal.onclick=async()=>{
@@ -334,6 +333,18 @@ autoZoom.onchange=async()=>{
  }catch(e){autoZoom.checked=!enabled;statusText.textContent='Auto Zoom error: '+e.message}
  finally{autoZoom.disabled=!active||!owner}
 };
+async function syncControls(){
+ try{
+  const response=await fetch('/control-mode',{cache:'no-store'});
+  const manual=(await response.json()).manual;
+  const controls=document.querySelector('.controls');
+  controls.inert=manual;
+  if(!active && manual)statusText.textContent='Manual control active. Press Done on the controller.';
+  if(!active && !manual && controls.dataset.manual==='true')statusText.textContent='Ready';
+  controls.dataset.manual=String(manual);
+ }finally{setTimeout(syncControls,500)}
+}
+syncControls();
 window.addEventListener('pagehide',()=>{if(active||cal.disabled)fetch('/stop',{method:'POST',keepalive:true,headers:{'X-Session':session}})});
 </script></html>"""
 
@@ -1188,6 +1199,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?', 1)[0]
         if path == '/':
             return self.reply(PAGE.encode(), 'text/html; charset=utf-8')
+        if path == '/control-mode':
+            return self.reply_json({'manual': manual_mode})
         if path == '/controller':
             page = Path(__file__).with_name('manual_controller.html').read_text()
             return self.reply(page.replace('__VIEWER_PORT__', str(VIEWER_PORT)).encode(),
@@ -1262,8 +1275,8 @@ class Handler(BaseHTTPRequestHandler):
         if not CONTROL.acquire(blocking=False):
             return self.reply_json({'error': 'Camera busy'}, 409)
         try:
-            if owner_session or calibrating_session:
-                return self.reply_json({'error': 'Finish calibration or stop detection first.'}, 409)
+            if not manual_mode or calibrating_session:
+                return self.reply_json({'error': 'Open the camera controller to take manual control.'}, 409)
             if action == 'home':
                 conn = http.client.HTTPConnection('127.0.0.1', VIEWER_PORT, timeout=4)
                 try:
