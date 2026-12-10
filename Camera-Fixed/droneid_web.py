@@ -1742,7 +1742,9 @@ function animateMap3D() {
 function showMissingPosition(s, cam, d) {
     const link = s.receiver.link || {};
     let msg = "Waiting for a position relative to the camera.";
-    if (!d && link.checked && !link.e200_reachable && !link.connected) {
+    if (!d && link.checked && link.e200_reachable == null && !link.connected) {
+      msg = "E200 reachability unknown. Waiting for DroneID data.";
+    } else if (!d && link.checked && !link.e200_reachable && !link.connected) {
       msg = "SDR not connected. Waiting for a verified E200 link.";
     } else if (!d && link.checked && !link.connected) {
       msg = "Receiver disconnected. Check the DroneID receiver service.";
@@ -2018,7 +2020,10 @@ function render(s){
   const hero = $("hero");
   let cls = "waiting", status, note;
 
-  if (link.checked && !link.connected && !present){
+  if (link.checked && !link.connected && !present && link.e200_reachable == null){
+    status = "E200 connection unverified";
+    note = "The reachability check is unavailable. Waiting for DroneID data.";
+  } else if (link.checked && !link.connected && !present){
     cls = "offline";
     status = "SDR not connected";
     note = link.e200_reachable ? "E200 is reachable. Check the DroneID receiver service."
@@ -2066,7 +2071,7 @@ function render(s){
     dot.className = "dot on";
   } else if (link.checked && link.e200_reachable){
     dot.className = "dot";
-  } else if (link.checked){
+  } else if (link.checked && link.e200_reachable === false){
     dot.className = "dot off";
   } else {
     dot.className = "dot";
@@ -2075,7 +2080,7 @@ function render(s){
     ? "E200 connected \u00b7 " + (link.peer || "")
     : (link.e200_reachable
         ? "E200 up \u00b7 receiver disconnected"
-        : (link.checked
+        : (link.checked && link.e200_reachable == null ? "E200 connection unverified" : link.checked
             ? "SDR not connected"
             : "waiting for E200 on :" + link.port));
 
