@@ -1711,7 +1711,7 @@ function showMissingPosition(s, cam, d) {
 let latestMapSnapshot = null;
 function setMapMode(orbit) {
   $("orbit-stage").hidden = !orbit;
-  $("range-map").hidden = orbit;
+  $("range-map").toggleAttribute("hidden", orbit);
   $("orbit-btn").setAttribute("aria-pressed", String(orbit));
   $("flat-btn").setAttribute("aria-pressed", String(!orbit));
   if (latestMapSnapshot) renderMap(latestMapSnapshot);
