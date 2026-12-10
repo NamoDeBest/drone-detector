@@ -1,5 +1,12 @@
 #!/bin/bash
-cd "$(dirname "$0")/../../.." || exit 1
-log_dir="$HOME/Library/Logs/DroneDashboard"
-mkdir -p "$log_dir" || exit 1
-exec /bin/bash Camera-Fixed/Start-Camera-Fixed.command >>"$log_dir/launcher.log" 2>&1
+# Finder can open the running dashboard even when Documents access is restricted.
+port="${DRONEID_WEB_PORT:-3007}"
+url="http://127.0.0.1:$port"
+if /usr/bin/curl -fsS --max-time 2 "$url/api/state" | /usr/bin/grep -q '"receiver"' &&
+   /usr/bin/curl -fsS --max-time 2 http://127.0.0.1:8090/status | /usr/bin/grep -q '"frames_published"'; then
+  exec /usr/bin/open "$url/"
+fi
+
+# Open the existing one-click command visibly so startup messages are available.
+project_dir="$(cd "$(dirname "$0")/../../.." && pwd)" || exit 1
+exec /usr/bin/open -a Terminal "$project_dir/Camera-Fixed/Start-Camera-Fixed.command"
