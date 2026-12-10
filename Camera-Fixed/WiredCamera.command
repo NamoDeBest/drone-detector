@@ -323,7 +323,7 @@ run.onclick=async()=>{
      if(request.signal.aborted)cancel();
     });
    }finally{north.hidden=lower.hidden=true;north.onclick=lower.onclick=null}
-   statusText.textContent='Returning to tracking height and zooming fully out…';
+   statusText.textContent='Returning to tracking height…';
   }
   const startResponse=await fetch('/start',{method:'POST',signal:request.signal,
     headers:{'X-Session':session,'X-Auto-Track':auto.checked?'1':'0'}});
@@ -1477,7 +1477,6 @@ class Handler(BaseHTTPRequestHandler):
                         if self.path == '/home':
                             owner_session = None
                             return self.reply_json({"ok": True, "owner": False})
-                        fetch(VIEWER_PORT, '/zoom-wide', b'', timeout=20)
                         DETECTION.start(self.headers.get('X-Auto-Track', '1') != '0',
                                         self.headers.get('X-Annotated') == '1', north_aligned=resume, home_camera=home_camera)
                     return self.reply_json({"ok": True, "owner": True})
