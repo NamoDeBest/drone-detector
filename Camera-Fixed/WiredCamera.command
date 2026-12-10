@@ -183,6 +183,11 @@ function animate(){
 }
 const health=document.querySelector('#health');
 function applyLatest(data){
+ if(data.state==='manual'){
+  clearBox();lastBox=null;prevBox=null;latest=data;detail.textContent='';
+  banner.hidden=false;banner.dataset.state='waiting';health.hidden=true;
+  banner.textContent=statusText.textContent=data.message;return;
+ }
  const h=data.health||{};
  const age=x=>x==null?'waiting':x.toFixed(1)+' s ago';
  health.hidden=false;
@@ -578,7 +583,7 @@ class DetectionWorker:
                                            daemon=True)
             self.thread.start()
 
-    def stop(self):
+    def stop(self, restore_zoom=True):
         with self.lock:
             restore_steps = max(self.zoom_steps + 1,
                                 self.zoom_restore_steps, 1)
@@ -597,7 +602,7 @@ class DetectionWorker:
         self.motion_ready.set()
         if self.motion_thread is not None:
             self.motion_thread.join()
-        if was_zoomed:
+        if was_zoomed and restore_zoom:
             self._restore_zoom_blocking(restore_steps)
 
     def set_auto_zoom(self, enabled):
@@ -636,6 +641,8 @@ class DetectionWorker:
 
     def snapshot(self):
         with self.lock:
+            if manual_mode:
+                return {"ok": True, "state": "manual", "detected": False, "message": "Detection paused for manual control"}
             result = dict(self.latest)
             health = dict(self.health)
             camera_time = health.pop("camera_time", None)
@@ -1154,6 +1161,8 @@ def lower_for_alignment():
 
 CONTROL = threading.Lock()
 MANUAL_LOCK = threading.Lock()
+manual_mode = False
+manual_resume = None
 manual_token = None
 manual_deadline = 0.0
 alignment_ready = False
@@ -1199,11 +1208,44 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(EMBED_PAGE.encode(), 'text/html; charset=utf-8')
         return self.send_error(404)
 
+    def manual_mode_change(self, enter):
+        global manual_mode, manual_resume
+        with CONTROL:
+            if enter and not manual_mode:
+                running = bool(DETECTION.thread and DETECTION.thread.is_alive())
+                if calibrating_session or (owner_session and not running):
+                    return self.reply_json({'error': 'Finish camera alignment or calibration first.'}, 409)
+                manual_mode = True
+                if running:
+                    manual_resume = (DETECTION.auto, DETECTION.want_annotated,
+                                     DETECTION.north_aligned, DETECTION.auto_zoom)
+                    DETECTION.stop(restore_zoom=False)
+            try:
+                if enter and manual_resume:
+                    fetch(DETECTOR_PORT, '/track/stop', b'')
+                if not enter and manual_mode:
+                    if manual_resume and owner_session:
+                        auto, annotated, north, zoom = manual_resume
+                        # Manual moves change the lens pose. Re-establish the reference first.
+                        result = json.loads(fetch(DETECTOR_PORT, '/track/home', b'')[0])
+                        if not result.get('ok') or result.get('stopped'):
+                            raise ValueError('Could not restore the tracking preset. Press Done to retry.')
+                        camera = (fetch_sdr(timeout=0.5) or {}).get('camera')
+                        DETECTION.auto_zoom = zoom
+                        DETECTION.start(auto, annotated, north, camera)
+                    manual_resume = None
+                    manual_mode = False
+            except ValueError as error:
+                return self.reply_json({'error': str(error)}, 503)
+            return self.reply_json({'ok': True})
+
     def manual_control(self, action):
         global manual_token, manual_deadline
         token = self.headers.get('X-Manual-Control', '')
         if not token or len(token) > 80:
             return self.reply_json({'error': 'Missing controller session'}, 400)
+        if action in ('enter', 'done'):
+            return self.manual_mode_change(action == 'enter')
         if action in ('beat', 'stop'):
             with MANUAL_LOCK:
                 if token == manual_token and manual_deadline > time.monotonic():
@@ -1264,7 +1306,7 @@ class Handler(BaseHTTPRequestHandler):
             CONTROL.release()
 
     def do_POST(self):
-        global owner_session, calibrating_session, alignment_ready
+        global owner_session, calibrating_session, alignment_ready, manual_resume
         session = self.headers.get('X-Session')
         if self.path.startswith('/manual/'):
             return self.manual_control(self.path[len('/manual/'):])
@@ -1278,6 +1320,8 @@ class Handler(BaseHTTPRequestHandler):
                 raw = self.rfile.read(length) if length else b'{}'
                 data = json.loads(raw.decode('utf-8'))
                 with CONTROL:
+                    if manual_mode:
+                        return self.reply_json({'error': 'Manual control active. Press Done on the controller.'}, 409)
                     if owner_session != session:
                         return self.reply_json({"ok": False, "error": "Start detection in this tab first"}, 409)
                     result = DETECTION.set_auto_zoom(bool(data.get('enabled')))
@@ -1286,6 +1330,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply_json({"ok": False, "error": str(error)}, 400)
         if self.path == '/calibrate':
             with CONTROL:
+                if manual_mode:
+                    return self.reply_json({'error': 'Manual control active. Press Done on the controller.'}, 409)
                 if owner_session or calibrating_session:
                     return self.reply_json({"ok": False, "error": "Camera is busy"}, 409)
                 calibrating_session = session or "manual"
@@ -1302,6 +1348,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply_json({"ok": False, "error": "Session required"}, 400)
             if self.path == '/lower':
                 with CONTROL:
+                    if manual_mode:
+                        return self.reply_json({'error': 'Manual control active. Press Done on the controller.'}, 409)
                     if owner_session != session or not alignment_ready:
                         return self.reply_json({"error": "Alignment is not active"}, 409)
                     try:
@@ -1313,6 +1361,8 @@ class Handler(BaseHTTPRequestHandler):
                 requested_at = time.time()
                 ticket = object()
                 with CONTROL:
+                    if manual_mode:
+                        return self.reply_json({'error': 'Manual control active. Press Done on the controller.'}, 409)
                     if calibrating_session:
                         return self.reply_json({"ok": False, "error": "Calibration in progress"}, 409)
                     if alignment_ready and self.path == '/align':
@@ -1362,6 +1412,11 @@ class Handler(BaseHTTPRequestHandler):
             with CONTROL:
                 try:
                     auto = self.headers.get('X-Auto-Track', '1') != '0'
+                    if manual_mode:
+                        if self.path == '/stop' and session == owner_session:
+                            manual_resume = None
+                            owner_session = None
+                        return self.reply_json({'ok': True, 'owner': session == owner_session})
                     if self.path == '/stop':
                         if session in (owner_session, calibrating_session):
                             alignment_ready = False

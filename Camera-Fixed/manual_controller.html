@@ -33,7 +33,7 @@ p { text-align:center }
 <div class="zoom" role="group" aria-label="Camera zoom">
 <button data-dir="zoom-in">+ Zoom in</button><button data-dir="zoom-out">− Zoom out</button>
 </div>
-<p><button id="home">Recall home tilt</button></p>
+<p><button id="home">Recall home tilt</button> <button id="done">Done</button></p>
 <p role="status" id="feedback">Ready</p>
 </main>
 <script>
@@ -46,6 +46,30 @@ function command(action, token) {
     method: 'POST', headers: {'X-Manual-Control': token}, keepalive: action === 'stop'
   }).then(response => response.json());
 }
+const home = document.getElementById('home');
+const done = document.getElementById('done');
+function enableControls(enabled) {
+  for (const button of [...buttons, home]) button.disabled = !enabled;
+}
+enableControls(false);
+done.disabled = true;
+command('enter', crypto.randomUUID()).then(result => {
+  enableControls(result.ok);
+  feedback.textContent = result.ok ? 'Manual control active. Press Done to return to detection.' : result.error;
+}).catch(() => feedback.textContent = 'Camera controller unavailable').finally(() => done.disabled = false);
+done.onclick = async () => {
+  release();
+  enableControls(false);
+  done.disabled = true;
+  try {
+    const result = await command('done', crypto.randomUUID());
+    if (!result.ok) throw Error(result.error);
+    feedback.textContent = 'Manual control finished. Return to the dashboard.';
+  } catch (error) {
+    feedback.textContent = error.message;
+    done.disabled = false;
+  }
+};
 function release() {
   if (!active) return;
   clearInterval(timer);
