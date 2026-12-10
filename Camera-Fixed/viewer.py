@@ -486,6 +486,25 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_POST(self):
+        if self.path != "/zoom-wide":
+            return self.send_error(404)
+        # ONVIF generic absolute zoom uses 0 for the widest field of view.
+        # Omitting PanTilt preserves the heading and tilt set by the home preset.
+        with HOLD.lock:
+            status = soap(
+                '<AbsoluteMove xmlns="http://www.onvif.org/ver20/ptz/wsdl">'
+                f'<ProfileToken>{PROFILE}</ProfileToken><Position>'
+                '<Zoom xmlns="http://www.onvif.org/ver10/schema" x="0" '
+                'space="http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace"/>'
+                '</Position></AbsoluteMove>',
+                'http://www.onvif.org/ver20/ptz/wsdl/AbsoluteMove')
+        if status not in (200, 204):
+            return self.send_error(502, "Camera did not acknowledge maximum zoom out")
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
