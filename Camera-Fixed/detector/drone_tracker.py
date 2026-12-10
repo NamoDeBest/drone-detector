@@ -101,8 +101,8 @@ class TrackerConfig:
     command_deadzone: float = _env_float("TRACK_CMD_DEADZONE", 0.025)
     # Re-center the drone while it is visible.
     center_visible: bool = _env_bool("TRACK_CENTER_VISIBLE", True)
-    center_deadzone_u: float = _env_float("TRACK_CENTER_DEADZONE_X", 0.05)
-    center_deadzone_v: float = _env_float("TRACK_CENTER_DEADZONE_Y", 0.05)
+    center_deadzone_u: float = _env_float("TRACK_CENTER_DEADZONE_X", 0.025)
+    center_deadzone_v: float = _env_float("TRACK_CENTER_DEADZONE_Y", 0.025)
     # One bounded correction per fresh detection, then stop and wait for a
     # frame captured after the camera has settled.
     center_pulse_time: float = _env_float("TRACK_CENTER_PULSE_SECONDS", 0.20)
@@ -383,13 +383,12 @@ class DroneTracker:
         self.last_pulse_end = 0.0
         self.last_servo_capture = 0.0
         self.center_hold = False
+        self.release_since = [None, None]
         self.confirm_error = None
         self.active_direction = (0, 0)
         self.cancel_pulse = False
         self.servo_scale_u = 1.0
-        self.servo_scale_v = 1.0
         self.servo_dir_u = 0
-        self.servo_dir_v = 0
         self.auto = False
         self.calibrating = False
         self.homing = False
@@ -548,9 +547,6 @@ class DroneTracker:
         self.pending_pulse = None
         if abs(u) <= self.cfg.center_deadzone_u and abs(v) <= self.cfg.center_deadzone_v:
             self.center_hold = True
-            # A new vertical departure after centering is not an overshoot.
-            self.servo_dir_v = 0
-            self.servo_scale_v = 1.0
             self.confirm_error = None
             self.cancel_pulse = self.pulse_active
             return
@@ -571,21 +567,28 @@ class DroneTracker:
         gap = captured_at - self.last_servo_capture
         self.last_servo_capture = captured_at
         self.confirm_error = (u, v)
+        if self.center_hold:
+            # Near centre, a detector box can drift to one side for a few frames.
+            # Time each axis separately so unrelated shifts cannot add up.
+            released = []
+            for axis, (error, zone) in enumerate(((u, self.cfg.center_deadzone_u),
+                                                  (v, self.cfg.center_deadzone_v))):
+                prior = previous[axis] if previous is not None else 0.0
+                continuous = gap <= 0.8 and error * prior > 0 and abs(prior) > 1.2 * zone
+                if abs(error) <= 1.2 * zone:
+                    self.release_since[axis] = None
+                elif not continuous or self.release_since[axis] is None:
+                    self.release_since[axis] = captured_at
+                since = self.release_since[axis]
+                released.append(continuous and since is not None and
+                                (abs(error) > 2.4 * zone or captured_at - since >= 0.7))
+            if not any(released):
+                return
+            u = u if released[0] else 0.0
+            v = v if released[1] else 0.0
+            self.center_hold = False
         if previous is None or gap > 0.8:
             return
-        if self.center_hold:
-            # Hold through detector jitter. Require agreement on one axis
-            # across fresh frames, allowing a clear outward crossing to release early.
-            outside = any(
-                current * prior > 0 and abs(current) > release and
-                (abs(prior) > release or
-                 (abs(prior) > zone and abs(current) - abs(prior) > 0.03))
-                for current, prior, zone, release in (
-                    (u, previous[0], self.cfg.center_deadzone_u, 2 * self.cfg.center_deadzone_u),
-                    (v, previous[1], self.cfg.center_deadzone_v, 1.5 * self.cfg.center_deadzone_v)))
-            if not outside:
-                return
-            self.center_hold = False
         # Two settled measurements must agree on the side of centre for each axis.
         if u * previous[0] <= 0 or abs(previous[0]) <= self.cfg.center_deadzone_u:
             u = 0.0
@@ -608,16 +611,12 @@ class DroneTracker:
         # Only stationary-scene calibration measures motor polarity. A drone
         # can move independently of the lens during any correction pulse.
         if self.tilt_verified and abs(v) > self.cfg.center_deadzone_v:
-            direction = 1 if v > 0 else -1
-            if self.servo_dir_v and direction != self.servo_dir_v:
-                self.servo_scale_v = max(self.cfg.center_scale_min,
-                                         self.servo_scale_v * 0.5)
-            self.servo_dir_v = direction
-            cmd_v = self._center_command(v, previous[1], self.cfg.rate_v, t, self.servo_scale_v, gap,
+            cmd_v = self._center_command(v, previous[1], self.cfg.rate_v, t, 1.0, gap,
                                          far_threshold=0.15)
-        else:
-            self.servo_scale_v = 1.0
-            self.servo_dir_v = 0
+            if v > 0:
+                # Up-positive image error. Limit actual output after saturation too.
+                # Leave headroom for motor braking and image latency.
+                cmd_v *= 0.6
 
         if abs(cmd_u) < 1e-4 and abs(cmd_v) < 1e-4:
             return
@@ -661,9 +660,7 @@ class DroneTracker:
         self.active_direction = (0, 0)
         self.cancel_pulse = False
         self.servo_scale_u = 1.0
-        self.servo_scale_v = 1.0
         self.servo_dir_u = 0
-        self.servo_dir_v = 0
 
     def _on_miss(self, now):
         self.confirm_error = None

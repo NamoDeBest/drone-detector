@@ -60,18 +60,35 @@ class CenteringTests(unittest.TestCase):
             self.measure(0, direction * .085)
             self.assertIsNone(self.tracker.pending_pulse)
             self.measure(0, direction * .085)
-            self.assertAlmostEqual(self.tracker.pending_pulse[1], direction * .14875)
+            self.assertAlmostEqual(self.tracker.pending_pulse[1], direction * .14875 * (.6 if direction > 0 else 1))
             self.measure(0, direction * .18)
             self.measure(0, direction * .18)
-            self.assertAlmostEqual(self.tracker.pending_pulse[1], direction * .30)
+            self.assertAlmostEqual(self.tracker.pending_pulse[1], direction * .30 * (.6 if direction > 0 else 1))
             self.measure(0, 0)
             self.assertIsNone(self.tracker.pending_pulse)
 
-    def test_calibrated_diagonal_correction_centers_in_two_moves(self):
+    def test_small_descent_releases_hold_and_reversal_keeps_full_down_command(self):
+        self.tracker.cfg.rate_v = -2
+        self.measure(0, 0)
+        self.measure(0, -.065)
+        self.assertIsNone(self.tracker.pending_pulse)
+        self.measure(0, -.065)
+        self.assertGreater(self.tracker.pending_pulse[1], 0)
+        self.measure(0, .30)
+        self.measure(0, .30)
+        self.assertAlmostEqual(self.tracker.pending_pulse[1], -.18)
+        self.assertEqual(self.tracker.control_target(self.now)[0], 'pulse')
+        self.tracker.pulse_finished(self.now)
+        self.now += self.tracker.cfg.center_settle
+        self.measure(0, -.10)
+        self.measure(0, -.10)
+        self.assertAlmostEqual(self.tracker.pending_pulse[1], .175)
+
+    def test_calibrated_diagonal_correction_centers_in_three_moves(self):
         self.tracker.cfg.rate_u = -2.2916667
         self.tracker.cfg.rate_v = -2.962963
         u, v = .20, -.16
-        for _ in range(2):
+        for _ in range(3):
             self.measure(u, v)
             self.measure(u, v)
             mode, command, _ = self.tracker.control_target(self.now)
@@ -99,8 +116,8 @@ class CenteringTests(unittest.TestCase):
                 v -= y * self.tracker.cfg.rate_v * dt
                 self.now += dt
                 self.tracker.pulse_finished(self.now)
-        self.assertLessEqual(abs(u), 0.05)
-        self.assertLessEqual(abs(v), 0.05)
+        self.assertLessEqual(abs(u), self.tracker.cfg.center_deadzone_u)
+        self.assertLessEqual(abs(v), self.tracker.cfg.center_deadzone_v)
         for jitter in (0.01, -0.02, 0.03):
             self.measure(jitter, -jitter)
             self.assertIsNone(self.tracker.pending_pulse)
@@ -168,11 +185,28 @@ class CenteringTests(unittest.TestCase):
             self.assertIsNotNone(self.tracker.pending_pulse)
             self.assertFalse(self.tracker.center_hold)
 
+    def test_stationary_offset_releases_hold_in_each_direction(self):
+        for u, v in ((.035, 0), (-.035, 0), (0, .035), (0, -.035)):
+            self.measure(0, 0)
+            for _ in range(4):
+                self.measure(u, v)
+                self.assertIsNone(self.tracker.pending_pulse)
+            self.measure(u, v)
+            self.assertIsNotNone(self.tracker.pending_pulse)
+
+    def test_hover_box_wobble_does_not_move_camera(self):
+        self.measure(0, 0)
+        for offset in (.038, -.04, .045, -.035) * 4:
+            for _ in range(3):
+                self.measure(offset, -offset)
+                self.assertTrue(self.tracker.center_hold)
+                self.assertIsNone(self.tracker.pending_pulse)
+
     def test_hold_through_misses_and_jitter_then_resume(self):
         self.measure(.01, -.02)
         self.assertTrue(self.tracker.center_hold)
-        for u in (.07, .09, -.08, .12, -.12):
-            self.measure(u, .06)
+        for u in (.026, .029, -.08, .12, -.12):
+            self.measure(u, .015)
             self.assertTrue(self.tracker.center_hold)
             self.assertIsNone(self.tracker.pending_pulse)
         self.tracker.update(None, 0, self.now, True)
