@@ -965,6 +965,9 @@ PAGE = r"""<!doctype html>
   .map-switch button{min-height:36px;padding:3px 12px;background:transparent;border:0;border-radius:6px;color:var(--dim);cursor:pointer}
   .map-switch button[aria-pressed=true]{color:#9deaff;background:#203843}
   #range-map{display:block;width:100%;height:clamp(290px,39vw,480px)}
+  .radar-sweep{transform-box:view-box;transform-origin:center;animation:radar-turn 5s linear infinite;pointer-events:none}
+  @keyframes radar-turn{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){.radar-sweep{display:none}}
   #range-map text{font:14px system-ui,sans-serif;fill:#b6c1cb;paint-order:stroke;stroke:var(--panel);stroke-width:3px}
   #range-map[hidden],#orbit-stage[hidden]{display:none}
 
@@ -1121,7 +1124,16 @@ PAGE = r"""<!doctype html>
   <section class="panel view3d">
     <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">Rings 100 to 750 m · north up</span>
       <div class="map-switch" role="group" aria-label="Map view"><button id="flat-btn" aria-pressed="true">2D</button><button id="orbit-btn" aria-pressed="false">3D</button></div></div></div>
-    <svg id="range-map" viewBox="-250 -178 500 356" role="img" aria-label="North-up drone positions relative to camera"></svg>
+    <svg id="range-map" viewBox="-250 -178 500 356" role="img" aria-label="North-up drone positions relative to camera">
+      <defs><linearGradient id="sweep-light" gradientUnits="userSpaceOnUse" x1="-89" y1="0" x2="0" y2="0">
+        <stop stop-color="#a6ffb4" stop-opacity="0"/><stop offset="1" stop-color="#a6ffb4" stop-opacity=".35"/>
+      </linearGradient></defs>
+      <g class="radar-sweep" aria-hidden="true">
+        <path d="M0 0 L-89.27 -114.26 A145 145 0 0 1 0 -145 Z" fill="url(#sweep-light)"/>
+        <path d="M0 0 V-145" stroke="#adffbc" stroke-opacity=".84" stroke-width="1.3"/>
+      </g>
+      <g id="range-data"></g>
+    </svg>
     <div class="map-hud" id="map-hud">Waiting for position data…</div>
     <div class="map-stage" id="orbit-stage" hidden>
       <div id="map3d"></div>
@@ -1755,7 +1767,7 @@ function renderMap(s) {
     const anchor = x > 80 ? "end" : "start";
     svg.push('<g><title>'+name+(live ? '' : ' · last known')+'</title><circle cx="'+x+'" cy="'+y+'" r="6" fill="'+(live?'#42caff':'#191e24')+'" stroke="'+(live?'#42caff':'#d4dfe6')+'" stroke-width="2"/><text x="'+(x+(anchor==='end'?-10:10))+'" y="'+(y+4)+'" text-anchor="'+anchor+'">'+name+'</text></g>');
   }
-  $("range-map").innerHTML = svg.join("");
+  $("range-data").innerHTML = svg.join("");
   $("map-caption").textContent = "Rings "+(100*scale)+" to "+outer+" m · north up";
   if (!points.length) showMissingPosition(s, s.camera || {}, mapDroneState);
   else {
