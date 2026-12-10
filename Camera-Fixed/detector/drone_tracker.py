@@ -101,8 +101,8 @@ class TrackerConfig:
     command_deadzone: float = _env_float("TRACK_CMD_DEADZONE", 0.025)
     # Re-center the drone while it is visible.
     center_visible: bool = _env_bool("TRACK_CENTER_VISIBLE", True)
-    center_deadzone_u: float = _env_float("TRACK_CENTER_DEADZONE_X", 0.05)
-    center_deadzone_v: float = _env_float("TRACK_CENTER_DEADZONE_Y", 0.05)
+    center_deadzone_u: float = _env_float("TRACK_CENTER_DEADZONE_X", 0.025)
+    center_deadzone_v: float = _env_float("TRACK_CENTER_DEADZONE_Y", 0.025)
     # One bounded correction per fresh detection, then stop and wait for a
     # frame captured after the camera has settled.
     center_pulse_time: float = _env_float("TRACK_CENTER_PULSE_SECONDS", 0.20)
@@ -569,15 +569,13 @@ class DroneTracker:
         if previous is None or gap > 0.8:
             return
         if self.center_hold:
-            # Hold through detector jitter. Require agreement on one axis
-            # across fresh frames, allowing a clear outward crossing to release early.
+            # A persistent offset on either axis should release the hold,
+            # even when the drone is stationary. Ignore alternating box jitter.
             outside = any(
-                current * prior > 0 and abs(current) > release and
-                (abs(prior) > release or
-                 (abs(prior) > zone and abs(current) - abs(prior) > 0.03))
-                for current, prior, zone, release in (
-                    (u, previous[0], self.cfg.center_deadzone_u, 2 * self.cfg.center_deadzone_u),
-                    (v, previous[1], self.cfg.center_deadzone_v, (1.0 if v < 0 else 1.5) * self.cfg.center_deadzone_v)))
+                current * prior > 0 and min(abs(current), abs(prior)) > 1.2 * zone
+                for current, prior, zone in (
+                    (u, previous[0], self.cfg.center_deadzone_u),
+                    (v, previous[1], self.cfg.center_deadzone_v)))
             if not outside:
                 return
             self.center_hold = False
