@@ -381,12 +381,24 @@ EMBED_PAGE = PAGE.replace(
 EMBED_PAGE = EMBED_PAGE.replace(
     '</style>',
     'main{margin:0;padding:0;max-width:none}'
-    'section{border-radius:0;display:flex;flex-direction:column;min-height:100vh}'
+    'section{border-radius:0;display:flex;flex-direction:column}'
     '.controls{order:-1;padding:10px;flex-wrap:wrap}'
     '.view{aspect-ratio:16/9;flex:0 0 auto}'
+    '.controls>*{max-width:100%}#status,#detail,#health{overflow-wrap:anywhere}'
     '#banner{font-size:clamp(22px,5vw,44px)}'
     '</style>'
 )
+
+EMBED_PAGE = EMBED_PAGE.replace('</main>', """</main><script>
+const cameraContent = document.querySelector('main');
+function reportCameraHeight(){
+  const height = Math.ceil(cameraContent.getBoundingClientRect().height);
+  if(height > 0 && !document.fullscreenElement && !document.querySelector('.view.expanded'))
+    parent.postMessage({type:'camera-content-height',height}, '*');
+}
+new ResizeObserver(reportCameraHeight).observe(cameraContent);
+window.addEventListener('load',reportCameraHeight);
+</script>""")
 
 TRACK_HEADERS = ("X-Visual-Observation", "X-Drop-Reason", "X-Center-Hold", "X-Visual-Busy", "X-Frame-Time", "X-Frame-Id", "X-Frame-Dropped", "X-Track-State", "X-Track-Message", "X-Track-Phase",
                  "X-Track-Calibrated", "X-Track-Box",

@@ -987,8 +987,14 @@ PAGE = r"""<!doctype html>
   .maingrid .camview{grid-area:1/1}.maingrid .view3d{grid-area:1/2}
   .maingrid .drones{grid-area:2/1/3/-1}.maingrid .pos{grid-area:3/1/4/-1}
   .wiredframe.expanded{position:fixed;inset:0;width:100%;height:100%;z-index:100}
-  .wiredframe{height:clamp(300px,48vh,540px)}
+  .wiredframe{height:var(--camera-height,clamp(400px,45vw,800px))}
   #range-map,.map-stage{height:clamp(235px,calc(48vh - 66px),474px)}
+  @media(min-width:761px){
+    .maingrid .view3d{display:flex;flex-direction:column;align-self:stretch}
+    .view3d #range-map,.view3d .map-stage{flex:1 1 0;height:0;min-height:240px}
+    .view3d .map-head,.view3d .map-hud{flex:none}
+  }
+  @media(max-width:760px){#range-map,.map-stage{height:clamp(300px,82vw,500px)}}
   .map-head{padding:6px 12px}.map-head h2{padding:0}
   .map-hud,.map-hud[data-state="located"]{font-size:13px;padding:6px 12px;background:#1d252c;border:0;border-top:1px solid var(--line);color:var(--dim)}
   .tablewrap{overflow:auto}table{font-variant-numeric:tabular-nums}
@@ -1160,8 +1166,10 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&a
 
 window.addEventListener("message", event => {
   const frame=document.querySelector(".wiredframe");
-  if(event.source===frame.contentWindow && event.origin===new URL(frame.src).origin &&
-     event.data?.type==="camera-expand") frame.classList.toggle("expanded",event.data.enabled===true);
+  if(event.source!==frame.contentWindow || event.origin!==new URL(frame.src).origin) return;
+  if(event.data?.type==="camera-content-height" && Number.isSafeInteger(event.data.height) && event.data.height>0)
+    frame.style.setProperty("--camera-height",event.data.height+"px");
+  if(event.data?.type==="camera-expand") frame.classList.toggle("expanded",event.data.enabled===true);
 });
 function showView(){
   const view = location.pathname.slice(1) || "live";
