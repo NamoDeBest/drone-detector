@@ -1149,7 +1149,7 @@ PAGE = r"""<!doctype html>
   </section>
 
   <section class="panel view3d">
-    <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">50 m per ring · north up</span>
+    <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">20 m per ring · north up</span>
       <div class="map-switch" role="group" aria-label="Map view"><button id="flat-btn" aria-pressed="true">2D</button><button id="orbit-btn" aria-pressed="false">3D</button></div></div></div>
     <div id="range-map" class="range-radar-pattern">
       <div class="range-radar-center" aria-hidden="true"></div>
@@ -1781,21 +1781,34 @@ function renderMap(s) {
     // Illustrate the configured site heading; live motor pose can differ.
     svg.push('<path transform="rotate('+heading+')" d="M0 0 L-74.7 -124.3 A145 145 0 0 1 74.7 -124.3 Z" fill="#233b46" fill-opacity=".65"><title>Configured camera heading</title></path>');
   }
-  // One SVG unit represents one horizontal metre, matching the radial gradient.
-  for (const metres of [50, 100, 150]) {
-    const diagonal = metres / Math.sqrt(2);
-    svg.push('<text x="'+diagonal+'" y="'+(-diagonal)+'">'+metres+' m</text>');
+  const metresPerRing = 20;
+  const ringRadius = $("range-ring").r.baseVal.value;
+  const unitsPerMetre = ringRadius / metresPerRing;
+  const overlay = $("range-data").ownerSVGElement;
+  const {width, height} = overlay.getBoundingClientRect();
+  const view = overlay.viewBox.baseVal;
+  const pixelsPerUnit = Math.min(width / view.width, height / view.height);
+  if (pixelsPerUnit > 0) {
+    const halfWidth = width / (2 * pixelsPerUnit);
+    const halfHeight = height / (2 * pixelsPerUnit);
+    const cornerRadius = Math.hypot(halfWidth, halfHeight);
+    for (let ring = 1; ring * ringRadius <= cornerRadius; ring++) {
+      const fraction = ring * ringRadius / cornerRadius;
+      const x = halfWidth * fraction;
+      const y = -halfHeight * fraction;
+      svg.push('<text x="'+x+'" y="'+y+'" text-anchor="end" dominant-baseline="hanging">'+(ring * metresPerRing)+' m</text>');
+    }
   }
   svg.push('<text x="0" y="-155" text-anchor="middle">N</text><text x="9" y="20">Camera</text>');
   for (const {drone,rel} of points) {
-    const x = rel.east_m, y = -rel.north_m;
+    const x = rel.east_m * unitsPerMetre, y = -rel.north_m * unitsPerMetre;
     const live = drone.active && drone.gps_fix;
     const name = esc(drone.description || drone.serial || "Drone");
     const anchor = x > 80 ? "end" : "start";
     svg.push('<g><title>'+name+(live ? '' : ' · last known')+'</title><circle cx="'+x+'" cy="'+y+'" r="6" fill="'+(live?'#42caff':'#191e24')+'" stroke="'+(live?'#42caff':'#d4dfe6')+'" stroke-width="2"/><text x="'+(x+(anchor==='end'?-10:10))+'" y="'+(y+4)+'" text-anchor="'+anchor+'">'+name+'</text></g>');
   }
   $("range-data").innerHTML = svg.join("");
-  $("map-caption").textContent = "50 m per ring · north up";
+  $("map-caption").textContent = "20 m per ring · north up";
   if (!points.length) showMissingPosition(s, s.camera || {}, mapDroneState);
   else {
     $("map-hud").dataset.state = points.some(p => p.drone.active && p.drone.gps_fix) ? "located" : "waiting";
