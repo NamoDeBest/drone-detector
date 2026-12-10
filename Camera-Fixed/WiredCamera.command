@@ -96,7 +96,7 @@ PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 *{box-sizing:border-box}body{background:#101216;color:#f4f5ef;font:16px/1.5 system-ui;margin:0}
 main{max-width:960px;margin:5vh auto;padding:0 20px}h1{margin:4px 0 16px;font-size:clamp(32px,6vw,58px)}
 section{background:#20242b;border-radius:16px;overflow:hidden}.view{background:#090b0e;display:grid;place-items:center;aspect-ratio:16/9}
-#live,#overlay{max-width:100%;max-height:55vh;transform:rotate(180deg)}.controls{display:flex;align-items:center;gap:14px;padding:16px;flex-wrap:wrap}
+#live,#overlay{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;transform:rotate(180deg)}.controls{display:flex;align-items:center;gap:14px;padding:16px;flex-wrap:wrap}
 button{background:#bcf697;border:0;border-radius:8px;padding:12px 16px;font:600 16px system-ui;cursor:pointer}
 button.alt{background:#2b3240;color:#e9edf5;border:1px solid #47505f}
 button:disabled{opacity:.55;cursor:default}
@@ -108,14 +108,38 @@ label.toggle{display:flex;align-items:center;gap:8px;font-size:14px;color:#d5dbe
 #banner[data-state="found"]{background:#123225;color:#85f5af;border-color:#429b68}
 #banner[data-state="lost"]{background:#332407;color:#ffce63;border-color:#b7862e}
 #detail{padding:0 16px 14px;color:#9aa6b5;font:13px/1.4 ui-monospace,Menlo,monospace;min-height:18px}
+.view{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#expand-view{position:absolute;bottom:12px;right:12px;z-index:2;background:#181e24;color:white;border:1px solid #8c98a3;font-size:14px;padding:6px 12px}
+.view:fullscreen{width:100vw;height:100vh;background:#090b0e}
+.view.expanded{position:fixed;inset:0;z-index:10;width:100%;height:100%;aspect-ratio:auto}
 small{color:#b4bec7}</style><main><small>Drone Studio</small><h1>Wired camera</h1><section>
 <strong id="banner" aria-hidden="true" hidden></strong>
-<div class="view"><img id="live" src="http://127.0.0.1:8090/stream.mjpg" alt="Live wired camera preview"><canvas id="overlay" width="640" height="360" aria-hidden="true" hidden></canvas></div>
+<div class="view"><img id="live" src="http://127.0.0.1:8090/stream.mjpg" alt="Live wired camera preview"><canvas id="overlay" width="640" height="360" aria-hidden="true" hidden></canvas><button id="expand-view" type="button" aria-pressed="false">Full screen</button></div>
 <div class="controls"><button id="run">Start detection</button><button hidden id="north">North aligned · start tracking</button><button hidden id="lower">Tilt farther down</button><label class="toggle" title="Follow the visible drone. After 3 seconds out of view, use a fresh SDR coordinate."><input id="auto" type="checkbox" checked> Auto-track camera</label><label class="toggle" title="Zoom in one step when the camera is pointed at the SDR bearing but cannot see the drone"><input id="auto-zoom" type="checkbox" disabled> Auto Zoom</label><span id="zoom-status">Auto Zoom off</span><button id="cal" class="alt">Calibrate camera</button><span id="status" role="status">Ready</span></div>
 <div id="health" style="padding:0 16px 8px;color:#d5dbe4" hidden></div><div id="detail"></div></section></main>
 <script>
 const run=document.querySelector('#run'), statusText=document.querySelector('#status');
 const live=document.querySelector('#live'), overlay=document.querySelector('#overlay');
+const view=live.parentElement, expandButton=document.querySelector('#expand-view');
+function updateExpandButton(){
+ const expanded=document.fullscreenElement===view || view.classList.contains('expanded');
+ expandButton.textContent=expanded?'Exit full screen':'Full screen';
+ expandButton.setAttribute('aria-pressed',String(expanded));
+}
+function expandFallback(enabled){
+ view.classList.toggle('expanded',enabled);
+ if(parent!==window) parent.postMessage({type:'camera-expand',enabled},'*');
+ updateExpandButton();
+}
+expandButton.addEventListener('click',async()=>{
+ if(document.fullscreenElement===view){await document.exitFullscreen();return}
+ if(view.classList.contains('expanded')){expandFallback(false);return}
+ try{await view.requestFullscreen()}catch{expandFallback(true)}
+});
+document.addEventListener('fullscreenchange',updateExpandButton);
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape' && view.classList.contains('expanded')) expandFallback(false);
+});
 const octx=overlay.getContext('2d');
 const banner=document.querySelector('#banner'), detail=document.querySelector('#detail');
 const auto=document.querySelector('#auto'), cal=document.querySelector('#cal');
@@ -360,7 +384,6 @@ EMBED_PAGE = EMBED_PAGE.replace(
     'section{border-radius:0;display:flex;flex-direction:column;min-height:100vh}'
     '.controls{order:-1;padding:10px;flex-wrap:wrap}'
     '.view{aspect-ratio:16/9;flex:0 0 auto}'
-    '#live,#overlay{max-height:60vh}'
     '#banner{font-size:clamp(22px,5vw,44px)}'
     '</style>'
 )

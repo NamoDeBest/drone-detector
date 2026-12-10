@@ -986,6 +986,7 @@ PAGE = r"""<!doctype html>
   .maingrid{gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
   .maingrid .camview{grid-area:1/1}.maingrid .view3d{grid-area:1/2}
   .maingrid .drones{grid-area:2/1/3/-1}.maingrid .pos{grid-area:3/1/4/-1}
+  .wiredframe.expanded{position:fixed;inset:0;width:100%;height:100%;z-index:100}
   .wiredframe{height:clamp(300px,48vh,540px)}
   #range-map,.map-stage{height:clamp(235px,calc(48vh - 66px),474px)}
   .map-head{padding:6px 12px}.map-head h2{padding:0}
@@ -1076,7 +1077,7 @@ PAGE = r"""<!doctype html>
   <div class="maingrid">
   <section class="panel camview">
     <h2>Camera <a class="h2link" href="__DASHBOARD_ROOT__" target="_blank">Open dashboard</a> <a class="h2link" href="__CONTROLLER_URL__" target="_blank" rel="noopener">Camera controller</a></h2>
-    <iframe class="wiredframe" src="__DASHBOARD_EMBED__" title="Wired Camera dashboard"></iframe>
+    <iframe allowfullscreen class="wiredframe" src="__DASHBOARD_EMBED__" title="Wired Camera dashboard"></iframe>
     <div class="camcontrol" style="display:none">
       <div class="camfeedwrap">
         <img id="camfeed" alt="camera feed">
@@ -1157,6 +1158,11 @@ const $ = (id) => document.getElementById(id);
 const fmt = (v, d) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "\u2014" : Number(v).toFixed(d);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 
+window.addEventListener("message", event => {
+  const frame=document.querySelector(".wiredframe");
+  if(event.source===frame.contentWindow && event.origin===new URL(frame.src).origin &&
+     event.data?.type==="camera-expand") frame.classList.toggle("expanded",event.data.enabled===true);
+});
 function showView(){
   const view = location.pathname.slice(1) || "live";
   document.documentElement.dataset.view = view;
