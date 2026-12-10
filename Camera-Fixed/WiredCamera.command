@@ -1176,6 +1176,10 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?', 1)[0]
         if path == '/':
             return self.reply(PAGE.encode(), 'text/html; charset=utf-8')
+        if path == '/controller':
+            page = Path(__file__).with_name('manual_controller.html').read_text()
+            return self.reply(page.replace('__VIEWER_PORT__', str(VIEWER_PORT)).encode(),
+                              'text/html; charset=utf-8')
         if path == '/annotated':
             with DETECTION.lock:
                 image = DETECTION.annotated
@@ -1195,6 +1199,31 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global owner_session, calibrating_session, alignment_ready
         session = self.headers.get('X-Session')
+        if self.path.startswith('/manual/'):
+            directions = {'left': (-1, 0), 'right': (1, 0), 'up': (0, 1), 'down': (0, -1)}
+            direction = self.path[len('/manual/'):]
+            if direction not in directions or self.headers.get('X-Manual-Control') != '1':
+                return self.reply_json({'error': 'Invalid manual command'}, 400)
+            if not CONTROL.acquire(blocking=False):
+                return self.reply_json({'error': 'Camera busy. Try again.'}, 409)
+            try:
+                if owner_session or calibrating_session:
+                    return self.reply_json({'error': 'Finish calibration or stop detection before moving manually.'}, 409)
+                x, y = directions[direction]
+                pan, tilt = sdr_axis_signs()
+                try:
+                    moved = viewer_ptz({'c': 'start', 'x': x * pan, 'y': y * tilt, 's': 0.25})
+                    if moved:
+                        time.sleep(0.2)
+                finally:
+                    stopped = viewer_ptz({'c': 'stop'})
+                if not stopped:
+                    return self.reply_json({'error': 'Camera stop could not be confirmed.'}, 502)
+                if not moved:
+                    return self.reply_json({'error': 'Move rejected. Check the viewer connection and tilt limit.'}, 502)
+                return self.reply_json({'ok': True})
+            finally:
+                CONTROL.release()
         if self.path == '/latest':
             return self.reply_json(DETECTION.snapshot())
         if self.path == '/auto-zoom':

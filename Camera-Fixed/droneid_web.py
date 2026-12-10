@@ -1019,7 +1019,7 @@ PAGE = r"""<!doctype html>
 
   <div class="maingrid">
   <section class="panel camview">
-    <h2>Wired Camera &mdash; red box <a class="h2link" href="__DASHBOARD_ROOT__" target="_blank">Open dashboard &#8599;</a></h2>
+    <h2>Wired Camera &mdash; red box <a class="h2link" href="__DASHBOARD_ROOT__" target="_blank">Open dashboard &#8599;</a> <a class="h2link" href="__CONTROLLER_URL__" target="_blank" rel="noopener">Camera controller &#8599;</a></h2>
     <iframe class="wiredframe" src="__DASHBOARD_EMBED__" title="Wired Camera dashboard"></iframe>
     <div class="camcontrol" style="display:none">
       <div class="camfeedwrap">
@@ -2162,6 +2162,7 @@ def main():
     page = (PAGE.replace("__TITLE__", args.title)
                 .replace("__TIMEOUT__", str(args.timeout))
                 .replace("__DASHBOARD_ROOT__", args.dashboard_root)
+                .replace("__CONTROLLER_URL__", args.dashboard_root.rstrip("/") + "/controller")
                 .replace("__DASHBOARD_EMBED__", embed_url))
 
     Handler.state = state
