@@ -37,6 +37,9 @@ p { text-align:center }
 <p role="status" id="feedback">Ready</p>
 </main>
 <script>
+function commandId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
 const buttons = document.querySelectorAll('[data-dir]');
 const feedback = document.getElementById('feedback');
 let active = null;
@@ -53,7 +56,7 @@ function enableControls(enabled) {
 }
 enableControls(false);
 done.disabled = true;
-command('enter', crypto.randomUUID()).then(result => {
+command('enter', commandId()).then(result => {
   enableControls(result.ok);
   feedback.textContent = result.ok ? 'Manual control active. Press Done to return to detection.' : result.error;
 }).catch(() => feedback.textContent = 'Camera controller unavailable').finally(() => done.disabled = false);
@@ -62,7 +65,7 @@ done.onclick = async () => {
   enableControls(false);
   done.disabled = true;
   try {
-    const result = await command('done', crypto.randomUUID());
+    const result = await command('done', commandId());
     if (!result.ok) throw Error(result.error);
     feedback.textContent = 'Manual control finished. Return to the dashboard.';
   } catch (error) {
@@ -79,7 +82,7 @@ function release() {
 }
 async function hold(button) {
   if (active || button.disabled) return;
-  const token = crypto.randomUUID();
+  const token = commandId();
   active = token;
   const direction = button.dataset.dir;
   feedback.textContent = button.textContent.trim() + '…';
@@ -113,7 +116,7 @@ window.addEventListener('pagehide', release);
 document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 document.getElementById('home').onclick = async () => {
   try {
-    const result = await command('home', crypto.randomUUID());
+    const result = await command('home', commandId());
     feedback.textContent = result.ok ? 'Returning to home tilt. Wait for the camera to settle.' : result.error;
   } catch { feedback.textContent = 'Camera viewer unavailable'; }
 };

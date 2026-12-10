@@ -120,7 +120,7 @@ const octx=overlay.getContext('2d');
 const banner=document.querySelector('#banner'), detail=document.querySelector('#detail');
 const auto=document.querySelector('#auto'), cal=document.querySelector('#cal');
 const autoZoom=document.querySelector('#auto-zoom'), zoomStatus=document.querySelector('#zoom-status');
-const session=crypto.randomUUID();
+const session=Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 let radioTime=null,radioStatus='checking';
 async function readRadio(signal){
  while(!signal.aborted){
