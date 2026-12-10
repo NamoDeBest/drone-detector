@@ -109,17 +109,39 @@ label.toggle{display:flex;align-items:center;gap:8px;font-size:14px;color:#d5dbe
 #banner[data-state="lost"]{background:#332407;color:#ffce63;border-color:#b7862e}
 #detail{padding:0 16px 14px;color:#9aa6b5;font:13px/1.4 ui-monospace,Menlo,monospace;min-height:18px}
 .view{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#preview-message{position:absolute;z-index:2;background:#161b22;color:white;padding:4px 10px;border-radius:4px}
 #expand-view{position:absolute;bottom:12px;right:12px;z-index:2;background:#181e24;color:white;border:1px solid #8c98a3;font-size:14px;padding:6px 12px}
 .view:fullscreen{width:100vw;height:100vh;background:#090b0e}
 .view.expanded{position:fixed;inset:0;z-index:10;width:100%;height:100%;aspect-ratio:auto}
 small{color:#b4bec7}</style><main><small>Drone Studio</small><h1>Wired camera</h1><section>
 <strong id="banner" aria-hidden="true" hidden></strong>
-<div class="view"><img id="live" src="http://127.0.0.1:8090/stream.mjpg" alt="Live wired camera preview"><canvas id="overlay" width="640" height="360" aria-hidden="true" hidden></canvas><button id="expand-view" type="button" aria-pressed="false">Full screen</button></div>
+<div class="view"><img id="live"  alt="Live wired camera preview"><canvas id="overlay" width="640" height="360" aria-hidden="true" hidden></canvas><span id="preview-message" role="status">Connecting to camera…</span><button id="expand-view" type="button" aria-pressed="false">Full screen</button></div>
 <div class="controls"><button id="run">Start detection</button><button hidden id="north">North aligned · start tracking</button><button hidden id="lower">Tilt farther down</button><label class="toggle" title="Follow the visible drone. After 3 seconds out of view, use a fresh SDR coordinate."><input id="auto" type="checkbox" checked> Auto-track camera</label><label class="toggle" title="Zoom in one step when the camera is pointed at the SDR bearing but cannot see the drone"><input id="auto-zoom" type="checkbox" disabled> Auto Zoom</label><span id="zoom-status">Auto Zoom off</span><button id="cal" class="alt">Calibrate camera</button><span id="status" role="status">Ready</span></div>
 <div id="health" style="padding:0 16px 8px;color:#d5dbe4" hidden></div><div id="detail"></div></section></main>
 <script>
 const run=document.querySelector('#run'), statusText=document.querySelector('#status');
 const live=document.querySelector('#live'), overlay=document.querySelector('#overlay');
+const previewMessage=document.querySelector('#preview-message');
+async function refreshPreview(){
+ let delay=100;
+ if(!document.hidden){
+  try{
+   const response=await fetch('/preview.jpg',{cache:'no-store',signal:AbortSignal.timeout(4000)});
+   if(!response.ok) throw Error('Frame unavailable');
+   const url=URL.createObjectURL(await response.blob());
+   const previous=live.src;
+   live.src=url;
+   try{await live.decode()}finally{if(previous.startsWith('blob:')) URL.revokeObjectURL(previous)}
+   previewMessage.hidden=true;
+  }catch{
+   previewMessage.textContent='Camera preview unavailable · retrying';
+   previewMessage.hidden=false;
+   delay=1000;
+  }
+ }else delay=500;
+ setTimeout(refreshPreview,delay);
+}
+refreshPreview();
 const view=live.parentElement, expandButton=document.querySelector('#expand-view');
 function updateExpandButton(){
  const expanded=document.fullscreenElement===view || view.classList.contains('expanded');
@@ -1240,6 +1262,12 @@ class Handler(BaseHTTPRequestHandler):
             page = Path(__file__).with_name('manual_controller.html').read_text()
             return self.reply(page.replace('__VIEWER_PORT__', str(VIEWER_PORT)).encode(),
                               'text/html; charset=utf-8')
+        if path == '/preview.jpg':
+            try:
+                image, _, _ = fetch(VIEWER_PORT, '/snap', timeout=3)
+            except ValueError as error:
+                return self.reply(str(error).encode(), 'text/plain', 503)
+            return self.reply(image, 'image/jpeg')
         if path == '/annotated':
             with DETECTION.lock:
                 image = DETECTION.annotated
