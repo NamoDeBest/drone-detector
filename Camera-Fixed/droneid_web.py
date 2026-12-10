@@ -197,7 +197,7 @@ class State:
         self.link_connected = False
         self.link_peer = None
         self.link_checked = False
-        self.e200_reachable = False
+        self.e200_reachable = None
         self.gps = {
             "available": False,
             "connected": False,
@@ -614,7 +614,7 @@ class LinkWatcher(threading.Thread):
                     stderr=subprocess.DEVNULL, text=True, timeout=3)
                 for line in out.splitlines()[1:]:
                     for part in line.split():
-                        if "->" in part:
+                        if "->" in part and (not self.e200_ip or part.split("->", 1)[1].rsplit(":", 1)[0] == self.e200_ip):
                             peer = part.split("->", 1)[1]
                             break
                     if peer:
@@ -633,9 +633,12 @@ class LinkWatcher(threading.Thread):
 
             with self.state.lock:
                 self.state.link_checked = True
+                fresh = (self.state.last_msg_mono is not None and
+                         time.monotonic() - self.state.last_msg_mono <= self.state.timeout)
+                connected = connected and (reachable is True or fresh)
                 self.state.link_connected = connected
                 self.state.link_peer = peer if connected else None
-                self.state.e200_reachable = bool(reachable)
+                self.state.e200_reachable = reachable
             self.stop_flag.wait(2.0)
 
 
@@ -792,6 +795,8 @@ PAGE = r"""<!doctype html>
         transition:border-color .3s, box-shadow .3s}
   .hero.detected{border-color:rgba(255,59,78,.55);box-shadow:0 0 60px rgba(255,59,78,.16) inset}
   .hero.clear{border-color:rgba(46,230,168,.4)}
+  .hero.offline{background:#321d24;border:1px solid #ad485b;border-left:6px solid #ff677a;text-align:left}
+  .hero.offline .status{color:#ff8796}
   .hero.waiting{border-color:rgba(255,194,71,.35)}
   .pulse{position:absolute;left:50%;top:50%;width:340px;height:340px;margin:-170px 0 0 -170px;
          border-radius:50%;border:1px solid rgba(255,59,78,.25);opacity:0}
@@ -1627,7 +1632,7 @@ function updateMapScene(s) {
     const link = s.receiver.link || {};
     let msg = "Waiting for a position relative to the camera.";
     if (!d && link.checked && !link.e200_reachable && !link.connected) {
-      msg = "E200 unreachable. Check the Ethernet connection to the receiver.";
+      msg = "SDR not connected. Waiting for a verified E200 link.";
     } else if (!d && link.checked && !link.connected) {
       msg = "Receiver disconnected. Check the DroneID receiver service.";
     } else if (!d) {
@@ -1799,7 +1804,12 @@ function render(s){
   const hero = $("hero");
   let cls = "waiting", status, note;
 
-  if (present){
+  if (link.checked && !link.connected && !present){
+    cls = "offline";
+    status = "SDR not connected";
+    note = link.e200_reachable ? "E200 is reachable. Check the DroneID receiver service."
+      : "No live E200 connection confirmed. Check receiver power and Ethernet.";
+  } else if (present){
     cls = "detected";
     status = "DRONE DETECTED";
     note = s.active_count + " drone" + (s.active_count === 1 ? "" : "s") + " broadcasting DroneID right now.";
@@ -1852,7 +1862,7 @@ function render(s){
     : (link.e200_reachable
         ? "E200 up \u00b7 receiver disconnected"
         : (link.checked
-            ? "E200 unreachable \u00b7 " + link.e200_ip
+            ? "SDR not connected"
             : "waiting for E200 on :" + link.port));
 
   mapDroneState = pickMapDrone(s);
