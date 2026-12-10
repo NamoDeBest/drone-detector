@@ -967,19 +967,56 @@ PAGE = r"""<!doctype html>
   #range-map{display:block;width:100%;height:clamp(290px,39vw,480px)}
   #range-map text{font:14px system-ui,sans-serif;fill:#b6c1cb;paint-order:stroke;stroke:var(--panel);stroke-width:3px}
   #range-map[hidden],#orbit-stage[hidden]{display:none}
+
+  :root{--accent:#70d9fa;--green:#c2d4df;--amber:#d7c6ad}
+  .wrap{max-width:1560px;padding:14px clamp(12px,2vw,32px) 20px}
+  header{min-height:48px;margin-bottom:12px;border-bottom:1px solid var(--line);padding-bottom:10px}
+  header h1{font-size:21px}.sub{font-size:12px}
+  .topnav{display:flex;align-self:stretch;gap:4px;align-items:center;margin-right:auto}
+  .topnav a{padding:6px 15px;color:var(--dim);text-decoration:none;border-radius:6px}
+  .topnav a[aria-current=page]{background:#22363e;color:var(--accent)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .dot,.dot.off{border:1.5px solid currentColor;background:transparent;box-shadow:none}.dot.on{background:currentColor;box-shadow:none}
+  .hero,.hero.offline,.hero.clear,.hero.waiting,.hero.detected{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:8px 14px;border:1px solid var(--line);box-shadow:none;border-radius:8px;margin-bottom:12px}
+  .hero .status{font-size:16px;margin:0}.hero.detected .status{color:var(--accent)}
+  .hero.offline{border-left:3px solid #ff8796}.pulse{display:none}
+  .panel{border-radius:9px}.panel h2{font-size:16px;padding:9px 14px;margin:0}
+  .h2link{font-size:13px;color:var(--dim);border:1px solid var(--line);margin:0}
+  .camview h2{justify-content:flex-start}.camview h2 a:first-child{margin-left:auto}
+  .maingrid{gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+  .maingrid .camview{grid-area:1/1}.maingrid .view3d{grid-area:1/2}
+  .maingrid .drones{grid-area:2/1/3/-1}.maingrid .pos{grid-area:3/1/4/-1}
+  .wiredframe{height:clamp(300px,48vh,540px)}
+  #range-map,.map-stage{height:clamp(235px,calc(48vh - 66px),474px)}
+  .map-head{padding:6px 12px}.map-head h2{padding:0}
+  .map-hud,.map-hud[data-state="located"]{font-size:13px;padding:6px 12px;background:#1d252c;border:0;border-top:1px solid var(--line);color:var(--dim)}
+  .tablewrap{overflow:auto}table{font-variant-numeric:tabular-nums}
+  .posgrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .position-details summary{cursor:pointer;padding:8px 14px;font-weight:650}
+  .camactions button.primary{background:var(--accent);color:#11232b;border-color:var(--accent)}
+  html:not([data-view=setup]) .site-panel,html:not([data-view=log]) :is(.stats,.events.panel,footer),
+  html:not([data-view=live]) :is(.hero,.camview,.view3d,.pos.panel,.drones.panel){display:none}
+  html[data-view=log] .maingrid{display:block}
+  html[data-view=log] ul.events{max-height:65vh}
+  @media(max-width:760px){
+    header{gap:8px}.topnav{order:3;width:100%}.conn{font-size:12px;margin-left:auto}
+    .maingrid{display:flex;flex-direction:column}.maingrid .panel{width:100%}
+    .maingrid .camview{order:0}.maingrid .view3d{order:1}.maingrid .drones{order:2}.maingrid .pos{order:3}
+    .posgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{gap:4px}
+  }
 </style>
+<script>document.documentElement.dataset.view = location.pathname.slice(1) || "live";</script>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
-      <div class="logo">&#128225;</div>
       <div>
-        <h1>__TITLE__</h1>
+        <h1>Regent-ADS</h1>
         <div class="sub">DJI DroneID &middot; ANTSDR E200 &middot; local only</div>
       </div>
     </div>
-    <div class="conn"><span class="dot" id="dot"></span><span id="conn">connecting&hellip;</span></div>
+    <nav class="topnav" aria-label="Dashboard"><a href="/">Live</a><a href="/setup">Setup</a><a href="/log">Log</a></nav><div class="conn"><span class="dot" id="dot"></span><span id="conn">connecting&hellip;</span></div>
   </header>
 
   <section class="hero waiting" id="hero">
@@ -995,8 +1032,8 @@ PAGE = r"""<!doctype html>
     <div class="stat"><span>Last frame</span><b id="lastframe">&mdash;</b></div>
   </section>
 
-  <section class="panel">
-    <details class="site-settings"><summary>Camera site settings</summary>
+  <section class="panel site-panel">
+    <h2>Camera site settings</h2>
     <form class="camform" id="camform">
       <label>Position source
         <select id="cam-source">
@@ -1031,14 +1068,14 @@ PAGE = r"""<!doctype html>
       Use 0&deg; for a level lens. Update this angle if you change the preset or tilt the stand.
       After moving the setup, update its coordinates and height. Saved manual
       coordinates must be confirmed with Save camera site each time you launch.
-    </div></details>
+    </div>
     <div class="gpsline warn" id="cam-gps">GPS: checking&hellip;</div>
 
   </section>
 
   <div class="maingrid">
   <section class="panel camview">
-    <h2>Wired Camera &mdash; red box <a class="h2link" href="__DASHBOARD_ROOT__" target="_blank">Open dashboard &#8599;</a> <a class="h2link" href="__CONTROLLER_URL__" target="_blank" rel="noopener">Camera controller &#8599;</a></h2>
+    <h2>Camera <a class="h2link" href="__DASHBOARD_ROOT__" target="_blank">Open dashboard</a> <a class="h2link" href="__CONTROLLER_URL__" target="_blank" rel="noopener">Camera controller</a></h2>
     <iframe class="wiredframe" src="__DASHBOARD_EMBED__" title="Wired Camera dashboard"></iframe>
     <div class="camcontrol" style="display:none">
       <div class="camfeedwrap">
@@ -1056,7 +1093,7 @@ PAGE = r"""<!doctype html>
   </section>
 
   <section class="panel pos">
-    <h2>Last known 3D position</h2>
+    <details class="position-details"><summary>Last known drone position</summary>
     <div class="posgrid">
       <div class="poscell"><span>Latitude</span><b id="pos-lat">&mdash;</b></div>
       <div class="poscell"><span>Longitude</span><b id="pos-lon">&mdash;</b></div>
@@ -1071,7 +1108,7 @@ PAGE = r"""<!doctype html>
       <div class="poscell"><span>Pilot</span><b id="pos-pilot">&mdash;</b></div>
       <div class="poscell"><span>Camera heading</span><b id="pos-camheading">&mdash;</b></div>
     </div>
-    <div class="posnote" id="pos-note">No drone has been seen yet.</div>
+    <div class="posnote" id="pos-note">No drone has been seen yet.</div></details>
   </section>
 
   <section class="panel view3d">
@@ -1119,6 +1156,25 @@ PAGE = r"""<!doctype html>
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "\u2014" : Number(v).toFixed(d);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+function showView(){
+  const view = location.pathname.slice(1) || "live";
+  document.documentElement.dataset.view = view;
+  for (const link of document.querySelectorAll(".topnav a")){
+    if (link.pathname === location.pathname) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (view === "live" && !$("orbit-stage").hidden) resizeMap3D();
+}
+document.querySelector(".topnav").addEventListener("click", event => {
+  const link = event.target.closest("a");
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.pathname !== link.pathname) history.pushState(null, "", link.pathname);
+  showView();
+});
+window.addEventListener("popstate", showView);
+showView();
 
 function freqText(f){
   if (f === null || f === undefined) return "\u2014";
@@ -2079,6 +2135,10 @@ async function tick(){
     const r = await fetch("/api/state", {cache:"no-store"});
     render(await r.json());
   }catch(e){
+    $("dot").className = "dot off";
+    $("hero").className = "hero offline";
+    $("status").textContent = "Dashboard server offline";
+    $("note").textContent = "Reconnecting. Displaying the last received data.";
     $("conn").textContent = "dashboard server offline";
   }finally{
     setTimeout(tick, 500);
@@ -2126,7 +2186,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if path == "/":
+        if path in ("/", "/setup", "/log"):
             self._send(200, self.page, "text/html; charset=utf-8")
         elif path.startswith("/vendor/"):
             self._serve_vendor(path)
