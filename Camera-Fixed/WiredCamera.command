@@ -1210,7 +1210,11 @@ class Handler(BaseHTTPRequestHandler):
                     manual_deadline = time.monotonic() + 0.55 if action == 'beat' else 0
             return self.reply_json({'ok': True})
 
-        directions = {'left': (-1, 0), 'right': (1, 0), 'up': (0, 1), 'down': (0, -1)}
+        directions = {
+            'left': (-1, 0, 0), 'right': (1, 0, 0),
+            'up': (0, 1, 0), 'down': (0, -1, 0),
+            'zoom-in': (0, 0, 1), 'zoom-out': (0, 0, -1),
+        }
         if action not in directions and action != 'home':
             return self.reply_json({'error': 'Unknown direction'}, 400)
         if not CONTROL.acquire(blocking=False):
@@ -1228,12 +1232,12 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     conn.close()
             pan, tilt = sdr_axis_signs()
-            x, y = directions[action]
+            x, y, zoom = directions[action]
             with MANUAL_LOCK:
                 manual_token = token
                 manual_deadline = time.monotonic() + 0.55
             try:
-                moved = viewer_ptz({'c': 'start', 'x': x * pan, 'y': y * tilt, 's': 0.25})
+                moved = viewer_ptz({'c': 'start', 'x': x * pan, 'y': y * tilt, 'z': zoom, 's': 0.25})
                 last_beat = time.monotonic()
                 while moved:
                     with MANUAL_LOCK:

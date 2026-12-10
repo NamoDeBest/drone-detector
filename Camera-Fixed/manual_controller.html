@@ -10,6 +10,8 @@ main { max-width:52rem; margin:auto; padding:clamp(1rem,4vw,3rem) }
 h1 { font-size:clamp(1.6rem,4vw,2.25rem) }
 .preview { background:#080a0c; aspect-ratio:16/9; display:grid; place-items:center; border-radius:12px; overflow:hidden }
 img { width:100%; height:100%; object-fit:contain; transform:rotate(180deg) }
+.zoom { display:flex; gap:.5rem; justify-content:center; margin-top:1rem }
+.zoom button { min-width:6rem }
 .pad { display:grid; grid-template-columns:repeat(3,minmax(0,7rem)); justify-content:center; gap:.5rem }
 button { touch-action:none; user-select:none; background:#29313c; border:1px solid #657184; color:inherit; border-radius:.65rem; padding:.85rem .2rem; font:600 1rem system-ui; cursor:pointer }
 button:hover,button:focus-visible { color:#bcf697; border-color:#bcf697 }
@@ -22,11 +24,14 @@ p { text-align:center }
 <main>
 <h1>Manual camera controller</h1>
 <div class="preview"><img src="http://127.0.0.1:__VIEWER_PORT__/stream.mjpg" alt="Live camera view" onerror="this.parentElement.textContent='Live preview unavailable'"></div>
-<p>Hold a direction to move. Release to stop.</p>
+<p>Hold an arrow to move or a zoom button to change magnification. Release to stop.</p>
 <div class="pad" aria-label="Camera directions" role="group">
 <button data-dir="up">↑ Up</button>
 <button data-dir="left">← Left</button><button data-dir="right">Right →</button>
 <button data-dir="down">↓ Down</button>
+</div>
+<div class="zoom" role="group" aria-label="Camera zoom">
+<button data-dir="zoom-in">+ Zoom in</button><button data-dir="zoom-out">− Zoom out</button>
 </div>
 <p><button id="home">Recall home tilt</button></p>
 <p role="status" id="feedback">Ready</p>
@@ -53,7 +58,7 @@ async function hold(button) {
   const token = crypto.randomUUID();
   active = token;
   const direction = button.dataset.dir;
-  feedback.textContent = 'Moving ' + direction + '…';
+  feedback.textContent = button.textContent.trim() + '…';
   timer = setInterval(() => command('beat', token).catch(release), 150);
   try {
     const result = await command(direction, token);
