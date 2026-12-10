@@ -197,7 +197,7 @@ class State:
         self.link_connected = False
         self.link_peer = None
         self.link_checked = False
-        self.e200_reachable = False
+        self.e200_reachable = None
         self.gps = {
             "available": False,
             "connected": False,
@@ -614,7 +614,7 @@ class LinkWatcher(threading.Thread):
                     stderr=subprocess.DEVNULL, text=True, timeout=3)
                 for line in out.splitlines()[1:]:
                     for part in line.split():
-                        if "->" in part:
+                        if "->" in part and (not self.e200_ip or part.split("->", 1)[1].rsplit(":", 1)[0] == self.e200_ip):
                             peer = part.split("->", 1)[1]
                             break
                     if peer:
@@ -633,9 +633,12 @@ class LinkWatcher(threading.Thread):
 
             with self.state.lock:
                 self.state.link_checked = True
+                fresh = (self.state.last_msg_mono is not None and
+                         time.monotonic() - self.state.last_msg_mono <= self.state.timeout)
+                connected = connected and (reachable is True or fresh)
                 self.state.link_connected = connected
                 self.state.link_peer = peer if connected else None
-                self.state.e200_reachable = bool(reachable)
+                self.state.e200_reachable = reachable
             self.stop_flag.wait(2.0)
 
 
@@ -792,6 +795,8 @@ PAGE = r"""<!doctype html>
         transition:border-color .3s, box-shadow .3s}
   .hero.detected{border-color:rgba(255,59,78,.55);box-shadow:0 0 60px rgba(255,59,78,.16) inset}
   .hero.clear{border-color:rgba(46,230,168,.4)}
+  .hero.offline{background:#321d24;border:1px solid #ad485b;border-left:6px solid #ff677a;text-align:left}
+  .hero.offline .status{color:#ff8796}
   .hero.waiting{border-color:rgba(255,194,71,.35)}
   .pulse{position:absolute;left:50%;top:50%;width:340px;height:340px;margin:-170px 0 0 -170px;
          border-radius:50%;border:1px solid rgba(255,59,78,.25);opacity:0}
@@ -857,10 +862,11 @@ PAGE = r"""<!doctype html>
   .map-stage{position:relative;height:560px;background:#050b12;overflow:hidden;border-top:1px solid var(--line)}
   #map3d{position:absolute;inset:0}
   #map3d canvas{display:block}
-  .map-hud,.map-scale,.map-help,.map-foot{position:absolute;z-index:2;pointer-events:none;
+  .map-scale,.map-help,.map-foot{position:absolute;z-index:2;pointer-events:none;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.5px}
-  .map-hud{top:14px;left:16px;right:180px;color:#d8e6a6;font-size:14px;letter-spacing:1px;
-    text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .map-hud{padding:12px 18px;border-left:4px solid #f2bb58;background:#25282c;
+    color:#fae6bc;font:500 15px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}
+  .map-hud[data-state="located"]{border-color:#62cfac;background:#182c29;color:#d1f6e9}
   .map-compass{position:absolute;top:12px;right:16px;z-index:2;pointer-events:none;
     color:#b9d7ee;font:600 10.5px ui-monospace,SFMono-Regular,Menlo,monospace;
     background:rgba(5,11,18,.7);border:1px solid rgba(59,111,147,.55);border-radius:999px;
@@ -918,7 +924,7 @@ PAGE = r"""<!doctype html>
     .wiredframe{height:460px}
     .map-stage{height:460px}
     .map-help{display:none}
-    .map-hud{right:120px;font-size:14px}
+    .map-hud{font-size:14px}
   }
   @media(max-width:760px){
     .maingrid{grid-template-columns:1fr}
@@ -948,19 +954,76 @@ PAGE = r"""<!doctype html>
     .wrap{padding:16px 12px 32px}
   }
   @media(max-width:420px){.camform{grid-template-columns:1fr}.map-scale{bottom:64px}.map-foot{bottom:6px}.hero{padding:20px 14px}}
+  :root{--bg:#101316;--panel:#191e24;--line:#303841;--txt:#edf1f5;--dim:#abb6c1}
+  .hero{padding:16px 20px;text-align:left;border-radius:12px}
+  .status{font-size:clamp(23px,3vw,36px);letter-spacing:0}
+  .site-settings>summary{cursor:pointer;padding:12px 18px;font-weight:650}
+  .map-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+  .map-head h2{border:0;margin:0;padding:0}
+  .map-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--dim);font-size:14px}
+  .map-switch{display:flex;padding:2px;border:1px solid var(--line);border-radius:8px}
+  .map-switch button{min-height:36px;padding:3px 12px;background:transparent;border:0;border-radius:6px;color:var(--dim);cursor:pointer}
+  .map-switch button[aria-pressed=true]{color:#9deaff;background:#203843}
+  #range-map{display:block;width:100%;height:clamp(290px,39vw,480px)}
+  #range-map text{font:14px system-ui,sans-serif;fill:#b6c1cb;paint-order:stroke;stroke:var(--panel);stroke-width:3px}
+  #range-map[hidden],#orbit-stage[hidden]{display:none}
+
+  :root{--accent:#70d9fa;--green:#c2d4df;--amber:#d7c6ad}
+  .wrap{max-width:1560px;padding:14px clamp(12px,2vw,32px) 20px}
+  header{min-height:48px;margin-bottom:12px;border-bottom:1px solid var(--line);padding-bottom:10px}
+  header h1{font-size:21px}.sub{font-size:12px}
+  .topnav{display:flex;align-self:stretch;gap:4px;align-items:center;margin-right:auto}
+  .topnav a{padding:6px 15px;color:var(--dim);text-decoration:none;border-radius:6px}
+  .topnav a[aria-current=page]{background:#22363e;color:var(--accent)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .dot,.dot.off{border:1.5px solid currentColor;background:transparent;box-shadow:none}.dot.on{background:currentColor;box-shadow:none}
+  .hero,.hero.offline,.hero.clear,.hero.waiting,.hero.detected{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:8px 14px;border:1px solid var(--line);box-shadow:none;border-radius:8px;margin-bottom:12px}
+  .hero .status{font-size:16px;margin:0}.hero.detected .status{color:var(--accent)}
+  .hero.offline{border-left:3px solid #ff8796}.pulse{display:none}
+  .panel{border-radius:9px}.panel h2{font-size:16px;padding:9px 14px;margin:0}
+  .h2link{font-size:13px;color:var(--dim);border:1px solid var(--line);margin:0}
+  .camview h2{justify-content:flex-start}.camview h2 a:first-child{margin-left:auto}
+  .maingrid{gap:12px;grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+  .maingrid .camview{grid-area:1/1}.maingrid .view3d{grid-area:1/2}
+  .maingrid .drones{grid-area:2/1/3/-1}.maingrid .pos{grid-area:3/1/4/-1}
+  .wiredframe.expanded{position:fixed;inset:0;width:100%;height:100%;z-index:100}
+  .wiredframe{height:var(--camera-height,clamp(400px,45vw,800px))}
+  #range-map,.map-stage{height:clamp(235px,calc(48vh - 66px),474px)}
+  @media(min-width:761px){
+    .maingrid .view3d{display:flex;flex-direction:column;align-self:stretch}
+    .view3d #range-map,.view3d .map-stage{flex:1 1 0;height:0;min-height:240px}
+    .view3d .map-head,.view3d .map-hud{flex:none}
+  }
+  @media(max-width:760px){#range-map,.map-stage{height:clamp(300px,82vw,500px)}}
+  .map-head{padding:6px 12px}.map-head h2{padding:0}
+  .map-hud,.map-hud[data-state="located"]{font-size:13px;padding:6px 12px;background:#1d252c;border:0;border-top:1px solid var(--line);color:var(--dim)}
+  .tablewrap{overflow:auto}table{font-variant-numeric:tabular-nums}
+  .posgrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .position-details summary{cursor:pointer;padding:8px 14px;font-weight:650}
+  .camactions button.primary{background:var(--accent);color:#11232b;border-color:var(--accent)}
+  html:not([data-view=setup]) .site-panel,html:not([data-view=log]) :is(.stats,.events.panel,footer),
+  html:not([data-view=live]) :is(.hero,.camview,.view3d,.pos.panel,.drones.panel){display:none}
+  html[data-view=log] .maingrid{display:block}
+  html[data-view=log] ul.events{max-height:65vh}
+  @media(max-width:760px){
+    header{gap:8px}.topnav{order:3;width:100%}.conn{font-size:12px;margin-left:auto}
+    .maingrid{display:flex;flex-direction:column}.maingrid .panel{width:100%}
+    .maingrid .camview{order:0}.maingrid .view3d{order:1}.maingrid .drones{order:2}.maingrid .pos{order:3}
+    .posgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{gap:4px}
+  }
 </style>
+<script>document.documentElement.dataset.view = location.pathname.slice(1) || "live";</script>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
-      <div class="logo">&#128225;</div>
       <div>
-        <h1>__TITLE__</h1>
+        <h1>Regent-ADS</h1>
         <div class="sub">DJI DroneID &middot; ANTSDR E200 &middot; local only</div>
       </div>
     </div>
-    <div class="conn"><span class="dot" id="dot"></span><span id="conn">connecting&hellip;</span></div>
+    <nav class="topnav" aria-label="Dashboard"><a href="/">Live</a><a href="/setup">Setup</a><a href="/log">Log</a></nav><div class="conn"><span class="dot" id="dot"></span><span id="conn">connecting&hellip;</span></div>
   </header>
 
   <section class="hero waiting" id="hero">
@@ -976,8 +1039,8 @@ PAGE = r"""<!doctype html>
     <div class="stat"><span>Last frame</span><b id="lastframe">&mdash;</b></div>
   </section>
 
-  <section class="panel">
-    <h2>Camera site</h2>
+  <section class="panel site-panel">
+    <h2>Camera site settings</h2>
     <form class="camform" id="camform">
       <label>Position source
         <select id="cam-source">
@@ -1002,9 +1065,7 @@ PAGE = r"""<!doctype html>
         <button type="submit" class="primary">Save camera site</button>
         <button type="button" id="cam-lock">Camera is pointing at the drone</button>
       </div>
-    </form>
-    <div class="gpsline warn" id="cam-gps">GPS: checking&hellip;</div>
-    <div class="posnote" id="cam-note">
+    </form>    <div class="posnote" id="cam-note">
       Camera position comes from GPS when a fix is available. If GPS is absent,
       the manual latitude/longitude below are used as the fallback. Switch
       Position source to <b>Manual only</b> to force the manual site.
@@ -1015,12 +1076,14 @@ PAGE = r"""<!doctype html>
       After moving the setup, update its coordinates and height. Saved manual
       coordinates must be confirmed with Save camera site each time you launch.
     </div>
+    <div class="gpsline warn" id="cam-gps">GPS: checking&hellip;</div>
+
   </section>
 
   <div class="maingrid">
   <section class="panel camview">
-    <h2>Wired Camera &mdash; red box <a class="h2link" href="__DASHBOARD_ROOT__" target="_blank">Open dashboard &#8599;</a> <a class="h2link" href="__CONTROLLER_URL__" target="_blank" rel="noopener">Camera controller &#8599;</a></h2>
-    <iframe class="wiredframe" src="__DASHBOARD_EMBED__" title="Wired Camera dashboard"></iframe>
+    <h2>Camera <a class="h2link" href="__DASHBOARD_ROOT__" target="_blank">Open dashboard</a> <a class="h2link" href="__CONTROLLER_URL__" target="_blank" rel="noopener">Camera controller</a></h2>
+    <iframe allowfullscreen class="wiredframe" src="__DASHBOARD_EMBED__" title="Wired Camera dashboard"></iframe>
     <div class="camcontrol" style="display:none">
       <div class="camfeedwrap">
         <img id="camfeed" alt="camera feed">
@@ -1037,7 +1100,7 @@ PAGE = r"""<!doctype html>
   </section>
 
   <section class="panel pos">
-    <h2>Last known 3D position</h2>
+    <details class="position-details"><summary>Last known drone position</summary>
     <div class="posgrid">
       <div class="poscell"><span>Latitude</span><b id="pos-lat">&mdash;</b></div>
       <div class="poscell"><span>Longitude</span><b id="pos-lon">&mdash;</b></div>
@@ -1052,14 +1115,16 @@ PAGE = r"""<!doctype html>
       <div class="poscell"><span>Pilot</span><b id="pos-pilot">&mdash;</b></div>
       <div class="poscell"><span>Camera heading</span><b id="pos-camheading">&mdash;</b></div>
     </div>
-    <div class="posnote" id="pos-note">No drone has been seen yet.</div>
+    <div class="posnote" id="pos-note">No drone has been seen yet.</div></details>
   </section>
 
   <section class="panel view3d">
-    <h2>3D view &mdash; camera to drone</h2>
-    <div class="map-stage">
+    <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">Rings 100 to 750 m · north up</span>
+      <div class="map-switch" role="group" aria-label="Map view"><button id="flat-btn" aria-pressed="true">2D</button><button id="orbit-btn" aria-pressed="false">3D</button></div></div></div>
+    <svg id="range-map" viewBox="-250 -178 500 356" role="img" aria-label="North-up drone positions relative to camera"></svg>
+    <div class="map-hud" id="map-hud">Waiting for position data…</div>
+    <div class="map-stage" id="orbit-stage" hidden>
       <div id="map3d"></div>
-      <div class="map-hud" id="map-hud">WAITING FOR TELEMETRY &middot; model preview</div>
       <div class="map-compass">N &#8593; &nbsp; E &#8594;</div>
       <div class="map-scale" id="map-scale">GRID 10 m &middot; EAST / NORTH / UP</div>
       <div class="map-help">Drag to orbit &middot; scroll / + &minus; to zoom &middot; arrows to rotate</div>
@@ -1098,6 +1163,32 @@ PAGE = r"""<!doctype html>
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "\u2014" : Number(v).toFixed(d);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+window.addEventListener("message", event => {
+  const frame=document.querySelector(".wiredframe");
+  if(event.source!==frame.contentWindow || event.origin!==new URL(frame.src).origin) return;
+  if(event.data?.type==="camera-content-height" && Number.isSafeInteger(event.data.height) && event.data.height>0)
+    frame.style.setProperty("--camera-height",event.data.height+"px");
+  if(event.data?.type==="camera-expand") frame.classList.toggle("expanded",event.data.enabled===true);
+});
+function showView(){
+  const view = location.pathname.slice(1) || "live";
+  document.documentElement.dataset.view = view;
+  for (const link of document.querySelectorAll(".topnav a")){
+    if (link.pathname === location.pathname) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (view === "live" && !$("orbit-stage").hidden) resizeMap3D();
+}
+document.querySelector(".topnav").addEventListener("click", event => {
+  const link = event.target.closest("a");
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.pathname !== link.pathname) history.pushState(null, "", link.pathname);
+  showView();
+});
+window.addEventListener("popstate", showView);
+showView();
 
 function freqText(f){
   if (f === null || f === undefined) return "\u2014";
@@ -1567,7 +1658,7 @@ function resizeMap3D() {
 }
 
 function onMapKey(e) {
-  if (!mapState.ready) return;
+  if (!mapState.ready || $("orbit-stage").hidden) return;
   const tag = (document.activeElement || {}).tagName || "";
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
   const zoomIn = (e.key === "+" || e.key === "=");
@@ -1595,9 +1686,82 @@ function onMapKey(e) {
 
 function animateMap3D() {
   requestAnimationFrame(animateMap3D);
-  if (!mapState.ready) return;
+  if (!mapState.ready || $("orbit-stage").hidden) return;
   mapState.controls.update();
   mapState.renderer.render(mapState.scene, mapState.camera);
+}
+
+function showMissingPosition(s, cam, d) {
+    const link = s.receiver.link || {};
+    let msg = "Waiting for a position relative to the camera.";
+    if (!d && link.checked && !link.e200_reachable && !link.connected) {
+      msg = "SDR not connected. Waiting for a verified E200 link.";
+    } else if (!d && link.checked && !link.connected) {
+      msg = "Receiver disconnected. Check the DroneID receiver service.";
+    } else if (!d) {
+      msg = s.receiver.ever_received
+        ? "DroneID frames received. Waiting for drone coordinates."
+        : "Waiting for the first DroneID frame.";
+    }
+    if (!cam.ready) msg += " Set the camera location in Camera site.";
+    $("map-hud").dataset.state = "waiting";
+    $("map-hud").textContent = msg;
+}
+
+let latestMapSnapshot = null;
+function setMapMode(orbit) {
+  $("orbit-stage").hidden = !orbit;
+  $("range-map").toggleAttribute("hidden", orbit);
+  $("orbit-btn").setAttribute("aria-pressed", String(orbit));
+  $("flat-btn").setAttribute("aria-pressed", String(!orbit));
+  if (latestMapSnapshot) renderMap(latestMapSnapshot);
+  if (orbit) resizeMap3D();
+}
+$("flat-btn").onclick = () => setMapMode(false);
+$("orbit-btn").onclick = () => setMapMode(true);
+
+function renderMap(s) {
+  latestMapSnapshot = s;
+  if (!$("orbit-stage").hidden) {
+    $("map-caption").textContent = "Camera to drone";
+    drawMap3D(s);
+    return;
+  }
+  const radius = 145;
+  const points = [];
+  for (const drone of s.drones) {
+    const rel = drone.relative || drone.last_valid_position?.relative;
+    if (rel && Number.isFinite(rel.east_m) && Number.isFinite(rel.north_m))
+      points.push({drone, rel});
+  }
+  const farthest = points.reduce((m,p) => Math.max(m, Math.hypot(p.rel.east_m,p.rel.north_m)), 0);
+  const scale = Math.max(1, Math.ceil(farthest / 750));
+  const outer = 750 * scale;
+  const svg = [];
+  const heading = s.camera?.heading;
+  if (s.camera?.ready && Number.isFinite(heading)) {
+    // Illustrate the configured site heading; live motor pose can differ.
+    svg.push('<path transform="rotate('+heading+')" d="M0 0 L-74.7 -124.3 A145 145 0 0 1 74.7 -124.3 Z" fill="#233b46"><title>Configured camera heading</title></path>');
+  }
+  for (const metres of [100,250,500,750]) {
+    const r = radius * metres / 750;
+    svg.push('<circle r="'+r+'" fill="none" stroke="#343e48"/><text x="'+(r*.72+4)+'" y="'+(-r*.72)+'">'+(metres*scale)+' m</text>');
+  }
+  svg.push('<text x="0" y="-155" text-anchor="middle">N</text><rect x="-5" y="-5" width="10" height="10" fill="#e7edf1"/><text x="9" y="20">Camera</text>');
+  for (const {drone,rel} of points) {
+    const x = rel.east_m * radius / outer, y = -rel.north_m * radius / outer;
+    const live = drone.active && drone.gps_fix;
+    const name = esc(drone.description || drone.serial || "Drone");
+    const anchor = x > 80 ? "end" : "start";
+    svg.push('<g><title>'+name+(live ? '' : ' · last known')+'</title><circle cx="'+x+'" cy="'+y+'" r="6" fill="'+(live?'#42caff':'#191e24')+'" stroke="'+(live?'#42caff':'#d4dfe6')+'" stroke-width="2"/><text x="'+(x+(anchor==='end'?-10:10))+'" y="'+(y+4)+'" text-anchor="'+anchor+'">'+name+'</text></g>');
+  }
+  $("range-map").innerHTML = svg.join("");
+  $("map-caption").textContent = "Rings "+(100*scale)+" to "+outer+" m · north up";
+  if (!points.length) showMissingPosition(s, s.camera || {}, mapDroneState);
+  else {
+    $("map-hud").dataset.state = points.some(p => p.drone.active && p.drone.gps_fix) ? "located" : "waiting";
+    $("map-hud").textContent = "Filled markers show active fixes · hollow markers show last known positions";
+  }
 }
 
 function updateMapScene(s) {
@@ -1623,10 +1787,7 @@ function updateMapScene(s) {
     mapState.droneLabel.visible = false;
     mapState.azLabel.visible = false;
     if (!mapState.hasData) setMapView(70, 0.92, Math.PI * 0.25, 0, 2, 0);
-    let msg = "WAITING FOR TELEMETRY";
-    if (!cam.ready) msg = "ENTER CAMERA POSITION";
-    if (cam.ready && !d) msg = "WAITING FOR DRONE GPS FIX";
-    $("map-hud").textContent = msg;
+    showMissingPosition(s, cam, d);
     return;
   }
 
@@ -1699,8 +1860,9 @@ function updateMapScene(s) {
     mapState.azLabel.visible = false;
   }
 
+  $("map-hud").dataset.state = d.gps_fix && d.active ? "located" : "waiting";
   $("map-hud").textContent =
-    (d.gps_fix ? "DRONEID" : "NO FIX · LAST KNOWN") + " · " +
+    (d.gps_fix && d.active ? "Drone position" : "Last known position") + " · " +
     ageText(Math.max(0, Date.now()/1000 - d.position_time)) + " ago · RNG " + rel.range_m.toFixed(0) + " m \u00b7 AZ " +
     rel.azimuth_deg.toFixed(0) + "\u00b0 \u00b7 EL " +
     (rel.elevation_deg === null || rel.elevation_deg === undefined
@@ -1787,7 +1949,12 @@ function render(s){
   const hero = $("hero");
   let cls = "waiting", status, note;
 
-  if (present){
+  if (link.checked && !link.connected && !present){
+    cls = "offline";
+    status = "SDR not connected";
+    note = link.e200_reachable ? "E200 is reachable. Check the DroneID receiver service."
+      : "No live E200 connection confirmed. Check receiver power and Ethernet.";
+  } else if (present){
     cls = "detected";
     status = "DRONE DETECTED";
     note = s.active_count + " drone" + (s.active_count === 1 ? "" : "s") + " broadcasting DroneID right now.";
@@ -1840,7 +2007,7 @@ function render(s){
     : (link.e200_reachable
         ? "E200 up \u00b7 receiver disconnected"
         : (link.checked
-            ? "E200 unreachable \u00b7 " + link.e200_ip
+            ? "SDR not connected"
             : "waiting for E200 on :" + link.port));
 
   mapDroneState = pickMapDrone(s);
@@ -1899,7 +2066,7 @@ function render(s){
     }
   }
 
-  drawMap3D(s);
+  renderMap(s);
 
   const rows = $("rows");
   if (!s.drones.length){
@@ -1982,6 +2149,10 @@ async function tick(){
     const r = await fetch("/api/state", {cache:"no-store"});
     render(await r.json());
   }catch(e){
+    $("dot").className = "dot off";
+    $("hero").className = "hero offline";
+    $("status").textContent = "Dashboard server offline";
+    $("note").textContent = "Reconnecting. Displaying the last received data.";
     $("conn").textContent = "dashboard server offline";
   }finally{
     setTimeout(tick, 500);
@@ -2029,7 +2200,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if path == "/":
+        if path in ("/", "/setup", "/log"):
             self._send(200, self.page, "text/html; charset=utf-8")
         elif path.startswith("/vendor/"):
             self._serve_vendor(path)
