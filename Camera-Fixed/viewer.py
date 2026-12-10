@@ -8,6 +8,7 @@ Run:   python3 viewer.py
 Open:  http://127.0.0.1:8090
 """
 import math
+import select
 from pathlib import Path
 import http.client
 import hashlib, json, os, re, subprocess, threading, time, urllib.request, urllib.error
@@ -29,6 +30,7 @@ PORT = int(os.environ.get("CAM_PORT", "8090"))
 # 640 = lightest/snappiest (~630 KB/s @ 25fps), 800 = sharper (~1.3 MB/s), 960 = heaviest
 WIDTH = int(os.environ.get("CAM_WIDTH", "640"))
 HEARTBEAT_TIMEOUT = 0.7
+RTSP_FRAME_TIMEOUT = 10.0
 
 
 def camera_error_message(error):
@@ -137,7 +139,12 @@ class Frames:
                              stderr=subprocess.DEVNULL, bufsize=0)
         try:
             buf = b""
+            deadline = time.monotonic() + RTSP_FRAME_TIMEOUT
             while True:
+                # A camera can lose power while its decoder keeps the pipe open.
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([p.stdout], [], [], remaining)[0]:
+                    break
                 chunk = p.stdout.read(65536)
                 if not chunk:
                     break
@@ -152,12 +159,12 @@ class Frames:
                     if e < 0:
                         break
                     self._publish(buf[s:e + 2])
+                    deadline = time.monotonic() + RTSP_FRAME_TIMEOUT
                     buf = buf[e + 2:]
         finally:
-            try:
-                p.kill()
-            except Exception:
-                pass
+            p.kill()
+            p.wait()
+            p.stdout.close()
 
     def _fallback_loop(self):
         retry_delay = 1.0

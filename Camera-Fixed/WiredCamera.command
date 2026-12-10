@@ -127,14 +127,21 @@ async function refreshPreview(){
  if(!document.hidden){
   try{
    const response=await fetch('/preview.jpg',{cache:'no-store',signal:AbortSignal.timeout(4000)});
-   if(!response.ok) throw Error('Frame unavailable');
+   if(!response.ok){
+    const reason=response.headers.get('content-type')?.startsWith('text/plain') ? (await response.text()).trim() : '';
+    throw Error(reason || 'Camera preview unavailable');
+   }
    const url=URL.createObjectURL(await response.blob());
+   const next=new Image();
+   next.src=url;
+   try{await next.decode()}catch(error){URL.revokeObjectURL(url);throw error}
    const previous=live.src;
    live.src=url;
-   try{await live.decode()}finally{if(previous.startsWith('blob:')) URL.revokeObjectURL(previous)}
+   if(previous.startsWith('blob:')) URL.revokeObjectURL(previous);
    previewMessage.hidden=true;
-  }catch{
-   previewMessage.textContent='Camera preview unavailable · retrying';
+  }catch(error){
+   const frameState=live.currentSrc ? 'Last image frozen. ' : '';
+   previewMessage.textContent=frameState+(error.message || 'Camera preview unavailable')+' · retrying';
    previewMessage.hidden=false;
    delay=1000;
   }
@@ -439,7 +446,10 @@ def fetch(port, path, frame=None, headers=None, timeout=30):
         data = response.read()
         if response.status != 200:
             if port == VIEWER_PORT and response.status == 502:
-                raise ValueError('Camera control failed: ' + str(response.reason))
+                reason = response.reason
+                if path == '/snap' and response.getheader('Content-Type', '').startswith('text/plain'):
+                    reason = data.decode('utf-8', 'replace').strip() or reason
+                raise ValueError(str(reason))
             detail = data.decode('utf-8', 'replace').strip()
             raise ValueError(detail[:400] or
                              f'{label} returned HTTP {response.status}.')

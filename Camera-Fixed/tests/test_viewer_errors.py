@@ -49,6 +49,23 @@ class ViewerErrorTests(unittest.TestCase):
         self.viewer.FRAMES._publish(b'new')
         self.assertEqual(self.request_snapshot(), (200, b'new'))
 
+    def test_stalled_decoder_is_reaped_and_next_connection_supplies_video(self):
+        v = self.viewer
+        stalled, recovered = Mock(), Mock()
+        image = b'\xff\xd8\xffnew frame\xff\xd9'
+        recovered.stdout.read.side_effect = [image, b'']
+        with patch.object(v.os.path, 'exists', return_value=True), patch.object(
+            v.subprocess, 'Popen', side_effect=[stalled, recovered]
+        ), patch.object(v.select, 'select', side_effect=[
+            ([], [], []), ([recovered.stdout], [], []), ([recovered.stdout], [], [])
+        ]):
+            v.FRAMES._run_ffmpeg()
+            stalled.kill.assert_called_once()
+            stalled.wait.assert_called_once()
+            self.assertEqual(self.request_snapshot()[0], 503)
+            v.FRAMES._run_ffmpeg()
+            self.assertEqual(self.request_snapshot(), (200, image))
+
     def test_login_page_cannot_be_published_as_camera_image(self):
         with patch.object(self.viewer, 'http_get', return_value=b'<html>Log in</html>'):
             self.assertFalse(self.viewer.FRAMES._poll_snapshot())
