@@ -387,9 +387,7 @@ class DroneTracker:
         self.active_direction = (0, 0)
         self.cancel_pulse = False
         self.servo_scale_u = 1.0
-        self.servo_scale_v = 1.0
         self.servo_dir_u = 0
-        self.servo_dir_v = 0
         self.auto = False
         self.calibrating = False
         self.homing = False
@@ -548,9 +546,6 @@ class DroneTracker:
         self.pending_pulse = None
         if abs(u) <= self.cfg.center_deadzone_u and abs(v) <= self.cfg.center_deadzone_v:
             self.center_hold = True
-            # A new vertical departure after centering is not an overshoot.
-            self.servo_dir_v = 0
-            self.servo_scale_v = 1.0
             self.confirm_error = None
             self.cancel_pulse = self.pulse_active
             return
@@ -582,7 +577,7 @@ class DroneTracker:
                  (abs(prior) > zone and abs(current) - abs(prior) > 0.03))
                 for current, prior, zone, release in (
                     (u, previous[0], self.cfg.center_deadzone_u, 2 * self.cfg.center_deadzone_u),
-                    (v, previous[1], self.cfg.center_deadzone_v, 1.5 * self.cfg.center_deadzone_v)))
+                    (v, previous[1], self.cfg.center_deadzone_v, (1.0 if v < 0 else 1.5) * self.cfg.center_deadzone_v)))
             if not outside:
                 return
             self.center_hold = False
@@ -608,16 +603,12 @@ class DroneTracker:
         # Only stationary-scene calibration measures motor polarity. A drone
         # can move independently of the lens during any correction pulse.
         if self.tilt_verified and abs(v) > self.cfg.center_deadzone_v:
-            direction = 1 if v > 0 else -1
-            if self.servo_dir_v and direction != self.servo_dir_v:
-                self.servo_scale_v = max(self.cfg.center_scale_min,
-                                         self.servo_scale_v * 0.5)
-            self.servo_dir_v = direction
-            cmd_v = self._center_command(v, previous[1], self.cfg.rate_v, t, self.servo_scale_v, gap,
+            cmd_v = self._center_command(v, previous[1], self.cfg.rate_v, t, 1.0, gap,
                                          far_threshold=0.15)
-        else:
-            self.servo_scale_v = 1.0
-            self.servo_dir_v = 0
+            if v > 0:
+                # Up-positive image error. Limit actual output after saturation too.
+                # Leave headroom for motor braking and image latency.
+                cmd_v *= 0.6
 
         if abs(cmd_u) < 1e-4 and abs(cmd_v) < 1e-4:
             return
@@ -661,9 +652,7 @@ class DroneTracker:
         self.active_direction = (0, 0)
         self.cancel_pulse = False
         self.servo_scale_u = 1.0
-        self.servo_scale_v = 1.0
         self.servo_dir_u = 0
-        self.servo_dir_v = 0
 
     def _on_miss(self, now):
         self.confirm_error = None

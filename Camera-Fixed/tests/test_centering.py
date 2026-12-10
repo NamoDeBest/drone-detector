@@ -60,12 +60,29 @@ class CenteringTests(unittest.TestCase):
             self.measure(0, direction * .085)
             self.assertIsNone(self.tracker.pending_pulse)
             self.measure(0, direction * .085)
-            self.assertAlmostEqual(self.tracker.pending_pulse[1], direction * .14875)
+            self.assertAlmostEqual(self.tracker.pending_pulse[1], direction * .14875 * (.6 if direction > 0 else 1))
             self.measure(0, direction * .18)
             self.measure(0, direction * .18)
-            self.assertAlmostEqual(self.tracker.pending_pulse[1], direction * .30)
+            self.assertAlmostEqual(self.tracker.pending_pulse[1], direction * .30 * (.6 if direction > 0 else 1))
             self.measure(0, 0)
             self.assertIsNone(self.tracker.pending_pulse)
+
+    def test_small_descent_releases_hold_and_reversal_keeps_full_down_command(self):
+        self.tracker.cfg.rate_v = -2
+        self.measure(0, 0)
+        self.measure(0, -.065)
+        self.assertIsNone(self.tracker.pending_pulse)
+        self.measure(0, -.065)
+        self.assertGreater(self.tracker.pending_pulse[1], 0)
+        self.measure(0, .30)
+        self.measure(0, .30)
+        self.assertAlmostEqual(self.tracker.pending_pulse[1], -.18)
+        self.assertEqual(self.tracker.control_target(self.now)[0], 'pulse')
+        self.tracker.pulse_finished(self.now)
+        self.now += self.tracker.cfg.center_settle
+        self.measure(0, -.10)
+        self.measure(0, -.10)
+        self.assertAlmostEqual(self.tracker.pending_pulse[1], .175)
 
     def test_calibrated_diagonal_correction_centers_in_two_moves(self):
         self.tracker.cfg.rate_u = -2.2916667
