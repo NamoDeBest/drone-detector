@@ -965,9 +965,40 @@ PAGE = r"""<!doctype html>
   .map-switch button{min-height:36px;padding:3px 12px;background:transparent;border:0;border-radius:6px;color:var(--dim);cursor:pointer}
   .map-switch button[aria-pressed=true]{color:#9deaff;background:#203843}
   #range-map{display:block;width:100%;height:clamp(290px,39vw,480px)}
-  .radar-sweep{transform-box:view-box;transform-origin:center;animation:radar-turn 5s linear infinite;pointer-events:none}
-  @keyframes radar-turn{to{transform:rotate(360deg)}}
-  @media(prefers-reduced-motion:reduce){.radar-sweep{display:none}}
+  /* From Uiverse.io by ommanav_2060 - https://uiverse.io/ommanav_2060/pretty-cougar-78
+     MIT License, Copyright (c) ommanav_2060 (Om Manav) */
+  .range-radar-pattern {
+    position:relative; isolation:isolate; overflow:hidden;
+    background-color:#09090b;
+    background-image:linear-gradient(rgba(139,92,246,.1) .1em, transparent .1em),
+                     linear-gradient(90deg, rgba(139,92,246,.1) .1em, transparent .1em);
+    background-size:3em 3em;
+  }
+  .range-radar-pattern::before, .range-radar-pattern::after, .range-radar-center {
+    position:absolute; top:50%; left:50%; pointer-events:none;
+  }
+  .range-radar-pattern::before {
+    content:""; width:150vw; height:150vh; transform:translate(-50%,-50%); z-index:1;
+    background:repeating-radial-gradient(circle, transparent 0, transparent 2.9em, rgba(139,92,246,.2) 3em);
+  }
+  .range-radar-pattern::after {
+    content:""; width:40em; height:40em; margin:-20em 0 0 -20em; border-radius:50%; z-index:2;
+    background:conic-gradient(from 0deg, transparent 75%, rgba(139,92,246,.5) 100%);
+    animation:range-radar-spin 4s linear infinite;
+  }
+  .range-radar-center {
+    width:1em; height:1em; transform:translate(-50%,-50%); border-radius:50%; z-index:3;
+    background:#a78bfa; animation:range-radar-pulse 2s ease-in-out infinite;
+  }
+  .range-radar-overlay { position:absolute; inset:0; width:100%; height:100%; z-index:4 }
+  @keyframes range-radar-spin { from { transform:rotate(0deg) } to { transform:rotate(360deg) } }
+  @keyframes range-radar-pulse {
+    0%,100% { box-shadow:0 0 .8em .2em rgba(139,92,246,.6) }
+    50% { box-shadow:0 0 2em .5em rgba(139,92,246,1) }
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .range-radar-pattern::after, .range-radar-center { animation:none }
+  }
   #range-map text{font:14px system-ui,sans-serif;fill:#b6c1cb;paint-order:stroke;stroke:var(--panel);stroke-width:3px}
   #range-map[hidden],#orbit-stage[hidden]{display:none}
 
@@ -1124,16 +1155,12 @@ PAGE = r"""<!doctype html>
   <section class="panel view3d">
     <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">Rings 100 to 750 m · north up</span>
       <div class="map-switch" role="group" aria-label="Map view"><button id="flat-btn" aria-pressed="true">2D</button><button id="orbit-btn" aria-pressed="false">3D</button></div></div></div>
-    <svg id="range-map" viewBox="-250 -178 500 356" role="img" aria-label="North-up drone positions relative to camera">
-      <defs><linearGradient id="sweep-light" gradientUnits="userSpaceOnUse" x1="-89" y1="0" x2="0" y2="0">
-        <stop stop-color="#a6ffb4" stop-opacity="0"/><stop offset="1" stop-color="#a6ffb4" stop-opacity=".35"/>
-      </linearGradient></defs>
-      <g class="radar-sweep" aria-hidden="true">
-        <path d="M0 0 L-89.27 -114.26 A145 145 0 0 1 0 -145 Z" fill="url(#sweep-light)"/>
-        <path d="M0 0 V-145" stroke="#adffbc" stroke-opacity=".84" stroke-width="1.3"/>
-      </g>
-      <g id="range-data"></g>
-    </svg>
+    <div id="range-map" class="range-radar-pattern">
+      <div class="range-radar-center" aria-hidden="true"></div>
+      <svg class="range-radar-overlay" viewBox="-250 -178 500 356" role="img" aria-label="North-up drone positions relative to camera">
+        <g id="range-data"></g>
+      </svg>
+    </div>
     <div class="map-hud" id="map-hud">Waiting for position data…</div>
     <div class="map-stage" id="orbit-stage" hidden>
       <div id="map3d"></div>
@@ -1753,13 +1780,13 @@ function renderMap(s) {
   const heading = s.camera?.heading;
   if (s.camera?.ready && Number.isFinite(heading)) {
     // Illustrate the configured site heading; live motor pose can differ.
-    svg.push('<path transform="rotate('+heading+')" d="M0 0 L-74.7 -124.3 A145 145 0 0 1 74.7 -124.3 Z" fill="#233b46"><title>Configured camera heading</title></path>');
+    svg.push('<path transform="rotate('+heading+')" d="M0 0 L-74.7 -124.3 A145 145 0 0 1 74.7 -124.3 Z" fill="#233b46" fill-opacity=".65"><title>Configured camera heading</title></path>');
   }
   for (const metres of [100,250,500,750]) {
     const r = radius * metres / 750;
     svg.push('<circle r="'+r+'" fill="none" stroke="#343e48"/><text x="'+(r*.72+4)+'" y="'+(-r*.72)+'">'+(metres*scale)+' m</text>');
   }
-  svg.push('<text x="0" y="-155" text-anchor="middle">N</text><rect x="-5" y="-5" width="10" height="10" fill="#e7edf1"/><text x="9" y="20">Camera</text>');
+  svg.push('<text x="0" y="-155" text-anchor="middle">N</text><text x="9" y="20">Camera</text>');
   for (const {drone,rel} of points) {
     const x = rel.east_m * radius / outer, y = -rel.north_m * radius / outer;
     const live = drone.active && drone.gps_fix;
