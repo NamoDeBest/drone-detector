@@ -974,12 +974,8 @@ PAGE = r"""<!doctype html>
                      linear-gradient(90deg, rgba(139,92,246,.1) .1em, transparent .1em);
     background-size:3em 3em;
   }
-  .range-radar-pattern::before, .range-radar-pattern::after, .range-radar-center {
+  .range-radar-pattern::after, .range-radar-center {
     position:absolute; top:50%; left:50%; pointer-events:none;
-  }
-  .range-radar-pattern::before {
-    content:""; width:150vw; height:150vh; transform:translate(-50%,-50%); z-index:1;
-    background:repeating-radial-gradient(circle, transparent 0, transparent 2.9em, rgba(139,92,246,.2) 3em);
   }
   .range-radar-pattern::after {
     content:""; width:40em; height:40em; margin:-20em 0 0 -20em; border-radius:50%; z-index:2;
@@ -1153,11 +1149,18 @@ PAGE = r"""<!doctype html>
   </section>
 
   <section class="panel view3d">
-    <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">Range 100 to 750 m · north up</span>
+    <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">50 m per ring · north up</span>
       <div class="map-switch" role="group" aria-label="Map view"><button id="flat-btn" aria-pressed="true">2D</button><button id="orbit-btn" aria-pressed="false">3D</button></div></div></div>
     <div id="range-map" class="range-radar-pattern">
       <div class="range-radar-center" aria-hidden="true"></div>
       <svg class="range-radar-overlay" viewBox="-250 -178 500 356" role="img" aria-label="North-up drone positions relative to camera">
+        <defs>
+          <radialGradient id="range-ring" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="50" spreadMethod="repeat">
+            <stop offset="96.7%" stop-color="#8b5cf6" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#8b5cf6" stop-opacity=".2"/>
+          </radialGradient>
+        </defs>
+        <rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#range-ring)" pointer-events="none"/>
         <g id="range-data"></g>
       </svg>
     </div>
@@ -1766,36 +1769,33 @@ function renderMap(s) {
     drawMap3D(s);
     return;
   }
-  const radius = 145;
   const points = [];
   for (const drone of s.drones) {
     const rel = drone.relative || drone.last_valid_position?.relative;
     if (rel && Number.isFinite(rel.east_m) && Number.isFinite(rel.north_m))
       points.push({drone, rel});
   }
-  const farthest = points.reduce((m,p) => Math.max(m, Math.hypot(p.rel.east_m,p.rel.north_m)), 0);
-  const scale = Math.max(1, Math.ceil(farthest / 750));
-  const outer = 750 * scale;
   const svg = [];
   const heading = s.camera?.heading;
   if (s.camera?.ready && Number.isFinite(heading)) {
     // Illustrate the configured site heading; live motor pose can differ.
     svg.push('<path transform="rotate('+heading+')" d="M0 0 L-74.7 -124.3 A145 145 0 0 1 74.7 -124.3 Z" fill="#233b46" fill-opacity=".65"><title>Configured camera heading</title></path>');
   }
-  for (const metres of [100,250,500,750]) {
-    const r = radius * metres / 750;
-    svg.push('<text x="'+(r*.72+4)+'" y="'+(-r*.72)+'">'+(metres*scale)+' m</text>');
+  // One SVG unit represents one horizontal metre, matching the radial gradient.
+  for (const metres of [50, 100, 150]) {
+    const diagonal = metres / Math.sqrt(2);
+    svg.push('<text x="'+diagonal+'" y="'+(-diagonal)+'">'+metres+' m</text>');
   }
   svg.push('<text x="0" y="-155" text-anchor="middle">N</text><text x="9" y="20">Camera</text>');
   for (const {drone,rel} of points) {
-    const x = rel.east_m * radius / outer, y = -rel.north_m * radius / outer;
+    const x = rel.east_m, y = -rel.north_m;
     const live = drone.active && drone.gps_fix;
     const name = esc(drone.description || drone.serial || "Drone");
     const anchor = x > 80 ? "end" : "start";
     svg.push('<g><title>'+name+(live ? '' : ' · last known')+'</title><circle cx="'+x+'" cy="'+y+'" r="6" fill="'+(live?'#42caff':'#191e24')+'" stroke="'+(live?'#42caff':'#d4dfe6')+'" stroke-width="2"/><text x="'+(x+(anchor==='end'?-10:10))+'" y="'+(y+4)+'" text-anchor="'+anchor+'">'+name+'</text></g>');
   }
   $("range-data").innerHTML = svg.join("");
-  $("map-caption").textContent = "Range "+(100*scale)+" to "+outer+" m · north up";
+  $("map-caption").textContent = "50 m per ring · north up";
   if (!points.length) showMissingPosition(s, s.camera || {}, mapDroneState);
   else {
     $("map-hud").dataset.state = points.some(p => p.drone.active && p.drone.gps_fix) ? "located" : "waiting";
