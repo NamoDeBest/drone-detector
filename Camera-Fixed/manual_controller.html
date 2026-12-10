@@ -11,7 +11,7 @@ h1 { font-size:clamp(1.6rem,4vw,2.25rem) }
 .preview { background:#080a0c; aspect-ratio:16/9; display:grid; place-items:center; border-radius:12px; overflow:hidden }
 img { width:100%; height:100%; object-fit:contain; transform:rotate(180deg) }
 .pad { display:grid; grid-template-columns:repeat(3,minmax(0,7rem)); justify-content:center; gap:.5rem }
-button { background:#29313c; border:1px solid #657184; color:inherit; border-radius:.65rem; padding:.85rem .2rem; font:600 1rem system-ui; cursor:pointer }
+button { touch-action:none; user-select:none; background:#29313c; border:1px solid #657184; color:inherit; border-radius:.65rem; padding:.85rem .2rem; font:600 1rem system-ui; cursor:pointer }
 button:hover,button:focus-visible { color:#bcf697; border-color:#bcf697 }
 button:disabled { opacity:.65 }
 [data-dir=up], [data-dir=down] { grid-column:2 }
@@ -22,35 +22,71 @@ p { text-align:center }
 <main>
 <h1>Manual camera controller</h1>
 <div class="preview"><img src="http://127.0.0.1:__VIEWER_PORT__/stream.mjpg" alt="Live camera view" onerror="this.parentElement.textContent='Live preview unavailable'"></div>
-<p>Press a direction to move one short step.</p>
+<p>Hold a direction to move. Release to stop.</p>
 <div class="pad" aria-label="Camera directions" role="group">
 <button data-dir="up">↑ Up</button>
 <button data-dir="left">← Left</button><button data-dir="right">Right →</button>
 <button data-dir="down">↓ Down</button>
 </div>
+<p><button id="home">Recall home tilt</button></p>
 <p role="status" id="feedback">Ready</p>
 </main>
 <script>
 const buttons = document.querySelectorAll('[data-dir]');
 const feedback = document.getElementById('feedback');
+let active = null;
+let timer;
+function command(action, token) {
+  return fetch('/manual/' + action, {
+    method: 'POST', headers: {'X-Manual-Control': token}, keepalive: action === 'stop'
+  }).then(response => response.json());
+}
+function release() {
+  if (!active) return;
+  clearInterval(timer);
+  const token = active;
+  active = null;
+  command('stop', token).catch(() => {});
+}
+async function hold(button) {
+  if (active || button.disabled) return;
+  const token = crypto.randomUUID();
+  active = token;
+  const direction = button.dataset.dir;
+  feedback.textContent = 'Moving ' + direction + '…';
+  timer = setInterval(() => command('beat', token).catch(release), 150);
+  try {
+    const result = await command(direction, token);
+    if (!active || active === token) feedback.textContent = result.ok ? 'Stopped' : result.error;
+  } catch {
+    feedback.textContent = 'Camera controller unavailable';
+  } finally {
+    if (active === token) release();
+  }
+}
 for (const button of buttons) {
-  button.onclick = async () => {
-    for (const item of buttons) item.disabled = true;
-    const direction = button.dataset.dir;
-    feedback.textContent = 'Moving ' + direction + '…';
-    try {
-      const response = await fetch('/manual/' + direction, {
-        method: 'POST', headers: {'X-Manual-Control': '1'}
-      });
-      const result = await response.json();
-      feedback.textContent = result.ok ? 'Step complete' : result.error;
-    } catch {
-      feedback.textContent = 'Camera controller unavailable';
-    } finally {
-      for (const item of buttons) item.disabled = false;
-      button.focus();
+  button.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    button.setPointerCapture(event.pointerId);
+    hold(button);
+  };
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = release;
+  button.onkeydown = event => {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) hold(button);
     }
   };
+  button.onkeyup = button.onblur = release;
 }
+window.addEventListener('blur', release);
+window.addEventListener('pagehide', release);
+document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+document.getElementById('home').onclick = async () => {
+  try {
+    const result = await command('home', crypto.randomUUID());
+    feedback.textContent = result.ok ? 'Returning to home tilt. Wait for the camera to settle.' : result.error;
+  } catch { feedback.textContent = 'Camera viewer unavailable'; }
+};
 </script>
 </html>

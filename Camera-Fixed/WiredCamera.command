@@ -1153,6 +1153,9 @@ def lower_for_alignment():
 
 
 CONTROL = threading.Lock()
+MANUAL_LOCK = threading.Lock()
+manual_token = None
+manual_deadline = 0.0
 alignment_ready = False
 owner_session = None
 calibrating_session = None
@@ -1196,34 +1199,71 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(EMBED_PAGE.encode(), 'text/html; charset=utf-8')
         return self.send_error(404)
 
+    def manual_control(self, action):
+        global manual_token, manual_deadline
+        token = self.headers.get('X-Manual-Control', '')
+        if not token or len(token) > 80:
+            return self.reply_json({'error': 'Missing controller session'}, 400)
+        if action in ('beat', 'stop'):
+            with MANUAL_LOCK:
+                if token == manual_token and manual_deadline > time.monotonic():
+                    manual_deadline = time.monotonic() + 0.55 if action == 'beat' else 0
+            return self.reply_json({'ok': True})
+
+        directions = {'left': (-1, 0), 'right': (1, 0), 'up': (0, 1), 'down': (0, -1)}
+        if action not in directions and action != 'home':
+            return self.reply_json({'error': 'Unknown direction'}, 400)
+        if not CONTROL.acquire(blocking=False):
+            return self.reply_json({'error': 'Camera busy'}, 409)
+        try:
+            if owner_session or calibrating_session:
+                return self.reply_json({'error': 'Finish calibration or stop detection first.'}, 409)
+            if action == 'home':
+                conn = http.client.HTTPConnection('127.0.0.1', VIEWER_PORT, timeout=4)
+                try:
+                    conn.request('GET', '/goto')
+                    response = conn.getresponse()
+                    ok = response.status in (200, 204)
+                    return self.reply_json({'ok': ok, 'error': response.reason}, 200 if ok else 409)
+                finally:
+                    conn.close()
+            pan, tilt = sdr_axis_signs()
+            x, y = directions[action]
+            with MANUAL_LOCK:
+                manual_token = token
+                manual_deadline = time.monotonic() + 0.55
+            try:
+                moved = viewer_ptz({'c': 'start', 'x': x * pan, 'y': y * tilt, 's': 0.25})
+                last_beat = time.monotonic()
+                while moved:
+                    with MANUAL_LOCK:
+                        if time.monotonic() >= manual_deadline:
+                            break
+                    if time.monotonic() - last_beat >= 0.2:
+                        if not viewer_ptz({'c': 'beat'}):
+                            break
+                        last_beat = time.monotonic()
+                    time.sleep(0.025)
+            finally:
+                with MANUAL_LOCK:
+                    manual_token = None
+                stopped = viewer_ptz({'c': 'stop'})
+            if not stopped:
+                return self.reply_json({'error': 'Camera stop could not be confirmed'}, 502)
+            status = json.loads(fetch(VIEWER_PORT, '/status', timeout=1)[0])
+            if not moved or status.get('ptz_error'):
+                return self.reply_json({'error': status.get('ptz_error') or 'Move rejected'}, 409)
+            return self.reply_json({'ok': True})
+        except (ValueError, OSError, http.client.HTTPException):
+            return self.reply_json({'error': 'Camera viewer unavailable'}, 502)
+        finally:
+            CONTROL.release()
+
     def do_POST(self):
         global owner_session, calibrating_session, alignment_ready
         session = self.headers.get('X-Session')
         if self.path.startswith('/manual/'):
-            directions = {'left': (-1, 0), 'right': (1, 0), 'up': (0, 1), 'down': (0, -1)}
-            direction = self.path[len('/manual/'):]
-            if direction not in directions or self.headers.get('X-Manual-Control') != '1':
-                return self.reply_json({'error': 'Invalid manual command'}, 400)
-            if not CONTROL.acquire(blocking=False):
-                return self.reply_json({'error': 'Camera busy. Try again.'}, 409)
-            try:
-                if owner_session or calibrating_session:
-                    return self.reply_json({'error': 'Finish calibration or stop detection before moving manually.'}, 409)
-                x, y = directions[direction]
-                pan, tilt = sdr_axis_signs()
-                try:
-                    moved = viewer_ptz({'c': 'start', 'x': x * pan, 'y': y * tilt, 's': 0.25})
-                    if moved:
-                        time.sleep(0.2)
-                finally:
-                    stopped = viewer_ptz({'c': 'stop'})
-                if not stopped:
-                    return self.reply_json({'error': 'Camera stop could not be confirmed.'}, 502)
-                if not moved:
-                    return self.reply_json({'error': 'Move rejected. Check the viewer connection and tilt limit.'}, 502)
-                return self.reply_json({'ok': True})
-            finally:
-                CONTROL.release()
+            return self.manual_control(self.path[len('/manual/'):])
         if self.path == '/latest':
             return self.reply_json(DETECTION.snapshot())
         if self.path == '/auto-zoom':
