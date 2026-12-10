@@ -857,10 +857,11 @@ PAGE = r"""<!doctype html>
   .map-stage{position:relative;height:560px;background:#050b12;overflow:hidden;border-top:1px solid var(--line)}
   #map3d{position:absolute;inset:0}
   #map3d canvas{display:block}
-  .map-hud,.map-scale,.map-help,.map-foot{position:absolute;z-index:2;pointer-events:none;
+  .map-scale,.map-help,.map-foot{position:absolute;z-index:2;pointer-events:none;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.5px}
-  .map-hud{top:14px;left:16px;right:180px;color:#d8e6a6;font-size:14px;letter-spacing:1px;
-    text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .map-hud{padding:12px 18px;border-left:4px solid #f2bb58;background:#25282c;
+    color:#fae6bc;font:500 15px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}
+  .map-hud[data-state="located"]{border-color:#62cfac;background:#182c29;color:#d1f6e9}
   .map-compass{position:absolute;top:12px;right:16px;z-index:2;pointer-events:none;
     color:#b9d7ee;font:600 10.5px ui-monospace,SFMono-Regular,Menlo,monospace;
     background:rgba(5,11,18,.7);border:1px solid rgba(59,111,147,.55);border-radius:999px;
@@ -918,7 +919,7 @@ PAGE = r"""<!doctype html>
     .wiredframe{height:460px}
     .map-stage{height:460px}
     .map-help{display:none}
-    .map-hud{right:120px;font-size:14px}
+    .map-hud{font-size:14px}
   }
   @media(max-width:760px){
     .maingrid{grid-template-columns:1fr}
@@ -1057,9 +1058,9 @@ PAGE = r"""<!doctype html>
 
   <section class="panel view3d">
     <h2>3D view &mdash; camera to drone</h2>
+    <div class="map-hud" id="map-hud">Waiting for position data…</div>
     <div class="map-stage">
       <div id="map3d"></div>
-      <div class="map-hud" id="map-hud">WAITING FOR TELEMETRY &middot; model preview</div>
       <div class="map-compass">N &#8593; &nbsp; E &#8594;</div>
       <div class="map-scale" id="map-scale">GRID 10 m &middot; EAST / NORTH / UP</div>
       <div class="map-help">Drag to orbit &middot; scroll / + &minus; to zoom &middot; arrows to rotate</div>
@@ -1623,9 +1624,19 @@ function updateMapScene(s) {
     mapState.droneLabel.visible = false;
     mapState.azLabel.visible = false;
     if (!mapState.hasData) setMapView(70, 0.92, Math.PI * 0.25, 0, 2, 0);
-    let msg = "WAITING FOR TELEMETRY";
-    if (!cam.ready) msg = "ENTER CAMERA POSITION";
-    if (cam.ready && !d) msg = "WAITING FOR DRONE GPS FIX";
+    const link = s.receiver.link || {};
+    let msg = "Waiting for a position relative to the camera.";
+    if (!d && link.checked && !link.e200_reachable && !link.connected) {
+      msg = "E200 unreachable. Check the Ethernet connection to the receiver.";
+    } else if (!d && link.checked && !link.connected) {
+      msg = "Receiver disconnected. Check the DroneID receiver service.";
+    } else if (!d) {
+      msg = s.receiver.ever_received
+        ? "DroneID frames received. Waiting for drone coordinates."
+        : "Waiting for the first DroneID frame.";
+    }
+    if (!cam.ready) msg += " Set the camera location in Camera site.";
+    $("map-hud").dataset.state = "waiting";
     $("map-hud").textContent = msg;
     return;
   }
@@ -1699,8 +1710,9 @@ function updateMapScene(s) {
     mapState.azLabel.visible = false;
   }
 
+  $("map-hud").dataset.state = d.gps_fix && d.active ? "located" : "waiting";
   $("map-hud").textContent =
-    (d.gps_fix ? "DRONEID" : "NO FIX · LAST KNOWN") + " · " +
+    (d.gps_fix && d.active ? "Drone position" : "Last known position") + " · " +
     ageText(Math.max(0, Date.now()/1000 - d.position_time)) + " ago · RNG " + rel.range_m.toFixed(0) + " m \u00b7 AZ " +
     rel.azimuth_deg.toFixed(0) + "\u00b0 \u00b7 EL " +
     (rel.elevation_deg === null || rel.elevation_deg === undefined
