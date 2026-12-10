@@ -954,6 +954,19 @@ PAGE = r"""<!doctype html>
     .wrap{padding:16px 12px 32px}
   }
   @media(max-width:420px){.camform{grid-template-columns:1fr}.map-scale{bottom:64px}.map-foot{bottom:6px}.hero{padding:20px 14px}}
+  :root{--bg:#101316;--panel:#191e24;--line:#303841;--txt:#edf1f5;--dim:#abb6c1}
+  .hero{padding:16px 20px;text-align:left;border-radius:12px}
+  .status{font-size:clamp(23px,3vw,36px);letter-spacing:0}
+  .site-settings>summary{cursor:pointer;padding:12px 18px;font-weight:650}
+  .map-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+  .map-head h2{border:0;margin:0;padding:0}
+  .map-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--dim);font-size:14px}
+  .map-switch{display:flex;padding:2px;border:1px solid var(--line);border-radius:8px}
+  .map-switch button{min-height:36px;padding:3px 12px;background:transparent;border:0;border-radius:6px;color:var(--dim);cursor:pointer}
+  .map-switch button[aria-pressed=true]{color:#9deaff;background:#203843}
+  #range-map{display:block;width:100%;height:clamp(290px,39vw,480px)}
+  #range-map text{font:14px system-ui,sans-serif;fill:#b6c1cb;paint-order:stroke;stroke:var(--panel);stroke-width:3px}
+  #range-map[hidden],#orbit-stage[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -983,7 +996,7 @@ PAGE = r"""<!doctype html>
   </section>
 
   <section class="panel">
-    <h2>Camera site</h2>
+    <details class="site-settings"><summary>Camera site settings</summary>
     <form class="camform" id="camform">
       <label>Position source
         <select id="cam-source">
@@ -1008,9 +1021,7 @@ PAGE = r"""<!doctype html>
         <button type="submit" class="primary">Save camera site</button>
         <button type="button" id="cam-lock">Camera is pointing at the drone</button>
       </div>
-    </form>
-    <div class="gpsline warn" id="cam-gps">GPS: checking&hellip;</div>
-    <div class="posnote" id="cam-note">
+    </form>    <div class="posnote" id="cam-note">
       Camera position comes from GPS when a fix is available. If GPS is absent,
       the manual latitude/longitude below are used as the fallback. Switch
       Position source to <b>Manual only</b> to force the manual site.
@@ -1020,7 +1031,9 @@ PAGE = r"""<!doctype html>
       Use 0&deg; for a level lens. Update this angle if you change the preset or tilt the stand.
       After moving the setup, update its coordinates and height. Saved manual
       coordinates must be confirmed with Save camera site each time you launch.
-    </div>
+    </div></details>
+    <div class="gpsline warn" id="cam-gps">GPS: checking&hellip;</div>
+
   </section>
 
   <div class="maingrid">
@@ -1062,9 +1075,11 @@ PAGE = r"""<!doctype html>
   </section>
 
   <section class="panel view3d">
-    <h2>3D view &mdash; camera to drone</h2>
+    <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">Rings 100 to 750 m · north up</span>
+      <div class="map-switch" role="group" aria-label="Map view"><button id="flat-btn" aria-pressed="true">2D</button><button id="orbit-btn" aria-pressed="false">3D</button></div></div></div>
+    <svg id="range-map" viewBox="-250 -178 500 356" role="img" aria-label="North-up drone positions relative to camera"></svg>
     <div class="map-hud" id="map-hud">Waiting for position data…</div>
-    <div class="map-stage">
+    <div class="map-stage" id="orbit-stage" hidden>
       <div id="map3d"></div>
       <div class="map-compass">N &#8593; &nbsp; E &#8594;</div>
       <div class="map-scale" id="map-scale">GRID 10 m &middot; EAST / NORTH / UP</div>
@@ -1573,7 +1588,7 @@ function resizeMap3D() {
 }
 
 function onMapKey(e) {
-  if (!mapState.ready) return;
+  if (!mapState.ready || $("orbit-stage").hidden) return;
   const tag = (document.activeElement || {}).tagName || "";
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
   const zoomIn = (e.key === "+" || e.key === "=");
@@ -1601,9 +1616,82 @@ function onMapKey(e) {
 
 function animateMap3D() {
   requestAnimationFrame(animateMap3D);
-  if (!mapState.ready) return;
+  if (!mapState.ready || $("orbit-stage").hidden) return;
   mapState.controls.update();
   mapState.renderer.render(mapState.scene, mapState.camera);
+}
+
+function showMissingPosition(s, cam, d) {
+    const link = s.receiver.link || {};
+    let msg = "Waiting for a position relative to the camera.";
+    if (!d && link.checked && !link.e200_reachable && !link.connected) {
+      msg = "SDR not connected. Waiting for a verified E200 link.";
+    } else if (!d && link.checked && !link.connected) {
+      msg = "Receiver disconnected. Check the DroneID receiver service.";
+    } else if (!d) {
+      msg = s.receiver.ever_received
+        ? "DroneID frames received. Waiting for drone coordinates."
+        : "Waiting for the first DroneID frame.";
+    }
+    if (!cam.ready) msg += " Set the camera location in Camera site.";
+    $("map-hud").dataset.state = "waiting";
+    $("map-hud").textContent = msg;
+}
+
+let latestMapSnapshot = null;
+function setMapMode(orbit) {
+  $("orbit-stage").hidden = !orbit;
+  $("range-map").hidden = orbit;
+  $("orbit-btn").setAttribute("aria-pressed", String(orbit));
+  $("flat-btn").setAttribute("aria-pressed", String(!orbit));
+  if (latestMapSnapshot) renderMap(latestMapSnapshot);
+  if (orbit) resizeMap3D();
+}
+$("flat-btn").onclick = () => setMapMode(false);
+$("orbit-btn").onclick = () => setMapMode(true);
+
+function renderMap(s) {
+  latestMapSnapshot = s;
+  if (!$("orbit-stage").hidden) {
+    $("map-caption").textContent = "Camera to drone";
+    drawMap3D(s);
+    return;
+  }
+  const radius = 145;
+  const points = [];
+  for (const drone of s.drones) {
+    const rel = drone.relative || drone.last_valid_position?.relative;
+    if (rel && Number.isFinite(rel.east_m) && Number.isFinite(rel.north_m))
+      points.push({drone, rel});
+  }
+  const farthest = points.reduce((m,p) => Math.max(m, Math.hypot(p.rel.east_m,p.rel.north_m)), 0);
+  const scale = Math.max(1, Math.ceil(farthest / 750));
+  const outer = 750 * scale;
+  const svg = [];
+  const heading = s.camera?.heading;
+  if (s.camera?.ready && Number.isFinite(heading)) {
+    // Illustrate the configured site heading; live motor pose can differ.
+    svg.push('<path transform="rotate('+heading+')" d="M0 0 L-74.7 -124.3 A145 145 0 0 1 74.7 -124.3 Z" fill="#233b46"><title>Configured camera heading</title></path>');
+  }
+  for (const metres of [100,250,500,750]) {
+    const r = radius * metres / 750;
+    svg.push('<circle r="'+r+'" fill="none" stroke="#343e48"/><text x="'+(r*.72+4)+'" y="'+(-r*.72)+'">'+(metres*scale)+' m</text>');
+  }
+  svg.push('<text x="0" y="-155" text-anchor="middle">N</text><rect x="-5" y="-5" width="10" height="10" fill="#e7edf1"/><text x="9" y="20">Camera</text>');
+  for (const {drone,rel} of points) {
+    const x = rel.east_m * radius / outer, y = -rel.north_m * radius / outer;
+    const live = drone.active && drone.gps_fix;
+    const name = esc(drone.description || drone.serial || "Drone");
+    const anchor = x > 80 ? "end" : "start";
+    svg.push('<g><title>'+name+(live ? '' : ' · last known')+'</title><circle cx="'+x+'" cy="'+y+'" r="6" fill="'+(live?'#42caff':'#191e24')+'" stroke="'+(live?'#42caff':'#d4dfe6')+'" stroke-width="2"/><text x="'+(x+(anchor==='end'?-10:10))+'" y="'+(y+4)+'" text-anchor="'+anchor+'">'+name+'</text></g>');
+  }
+  $("range-map").innerHTML = svg.join("");
+  $("map-caption").textContent = "Rings "+(100*scale)+" to "+outer+" m · north up";
+  if (!points.length) showMissingPosition(s, s.camera || {}, mapDroneState);
+  else {
+    $("map-hud").dataset.state = points.some(p => p.drone.active && p.drone.gps_fix) ? "located" : "waiting";
+    $("map-hud").textContent = "Filled markers show active fixes · hollow markers show last known positions";
+  }
 }
 
 function updateMapScene(s) {
@@ -1629,20 +1717,7 @@ function updateMapScene(s) {
     mapState.droneLabel.visible = false;
     mapState.azLabel.visible = false;
     if (!mapState.hasData) setMapView(70, 0.92, Math.PI * 0.25, 0, 2, 0);
-    const link = s.receiver.link || {};
-    let msg = "Waiting for a position relative to the camera.";
-    if (!d && link.checked && !link.e200_reachable && !link.connected) {
-      msg = "SDR not connected. Waiting for a verified E200 link.";
-    } else if (!d && link.checked && !link.connected) {
-      msg = "Receiver disconnected. Check the DroneID receiver service.";
-    } else if (!d) {
-      msg = s.receiver.ever_received
-        ? "DroneID frames received. Waiting for drone coordinates."
-        : "Waiting for the first DroneID frame.";
-    }
-    if (!cam.ready) msg += " Set the camera location in Camera site.";
-    $("map-hud").dataset.state = "waiting";
-    $("map-hud").textContent = msg;
+    showMissingPosition(s, cam, d);
     return;
   }
 
@@ -1921,7 +1996,7 @@ function render(s){
     }
   }
 
-  drawMap3D(s);
+  renderMap(s);
 
   const rows = $("rows");
   if (!s.drones.length){
