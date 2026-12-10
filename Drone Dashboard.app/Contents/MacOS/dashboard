@@ -1,0 +1,5 @@
+#!/bin/bash
+cd "$(dirname "$0")/../../.." || exit 1
+log_dir="$HOME/Library/Logs/DroneDashboard"
+mkdir -p "$log_dir" || exit 1
+exec /bin/bash Camera-Fixed/Start-Camera-Fixed.command >>"$log_dir/launcher.log" 2>&1
