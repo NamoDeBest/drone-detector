@@ -964,6 +964,8 @@ PAGE = r"""<!doctype html>
   .map-switch{display:flex;padding:2px;border:1px solid var(--line);border-radius:8px}
   .map-switch button{min-height:36px;padding:3px 12px;background:transparent;border:0;border-radius:6px;color:var(--dim);cursor:pointer}
   .map-switch button[aria-pressed=true]{color:#9deaff;background:#203843}
+  .range-zoom{position:absolute;bottom:8px;right:8px;z-index:5;background:var(--panel)}
+  .range-zoom button:disabled{opacity:.4;cursor:default}
   #range-map{display:block;width:100%;height:clamp(290px,39vw,480px)}
   /* From Uiverse.io by ommanav_2060 - https://uiverse.io/ommanav_2060/pretty-cougar-78
      MIT License, Copyright (c) ommanav_2060 (Om Manav) */
@@ -1163,6 +1165,10 @@ PAGE = r"""<!doctype html>
         <rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#range-ring)" pointer-events="none"/>
         <g id="range-data"></g>
       </svg>
+      <div class="map-switch range-zoom" role="group" aria-label="2D map zoom">
+        <button type="button" id="range-zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+        <button type="button" id="range-zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+      </div>
     </div>
     <div class="map-hud" id="map-hud">Waiting for position data…</div>
     <div class="map-stage" id="orbit-stage" hidden>
@@ -1751,6 +1757,17 @@ function showMissingPosition(s, cam, d) {
 }
 
 let latestMapSnapshot = null;
+const rangeRingRadii = [24, 35, 50, 75, 110, 160];
+let rangeZoomIndex = 2;
+function zoomRangeMap(step) {
+  rangeZoomIndex = Math.max(0, Math.min(rangeRingRadii.length - 1, rangeZoomIndex + step));
+  $("range-ring").setAttribute("r", rangeRingRadii[rangeZoomIndex]);
+  $("range-zoom-out").disabled = rangeZoomIndex === 0;
+  $("range-zoom-in").disabled = rangeZoomIndex === rangeRingRadii.length - 1;
+  if (latestMapSnapshot) renderMap(latestMapSnapshot);
+}
+$("range-zoom-out").onclick = () => zoomRangeMap(-1);
+$("range-zoom-in").onclick = () => zoomRangeMap(1);
 function setMapMode(orbit) {
   $("orbit-stage").hidden = !orbit;
   $("range-map").toggleAttribute("hidden", orbit);
