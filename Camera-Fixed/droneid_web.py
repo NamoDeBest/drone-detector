@@ -1153,7 +1153,7 @@ PAGE = r"""<!doctype html>
   </section>
 
   <section class="panel view3d">
-    <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">Rings 100 to 750 m · north up</span>
+    <div class="map-head"><h2>Map</h2><div class="map-tools"><span id="map-caption">Range 100 to 750 m · north up</span>
       <div class="map-switch" role="group" aria-label="Map view"><button id="flat-btn" aria-pressed="true">2D</button><button id="orbit-btn" aria-pressed="false">3D</button></div></div></div>
     <div id="range-map" class="range-radar-pattern">
       <div class="range-radar-center" aria-hidden="true"></div>
@@ -1784,7 +1784,7 @@ function renderMap(s) {
   }
   for (const metres of [100,250,500,750]) {
     const r = radius * metres / 750;
-    svg.push('<circle r="'+r+'" fill="none" stroke="#343e48"/><text x="'+(r*.72+4)+'" y="'+(-r*.72)+'">'+(metres*scale)+' m</text>');
+    svg.push('<text x="'+(r*.72+4)+'" y="'+(-r*.72)+'">'+(metres*scale)+' m</text>');
   }
   svg.push('<text x="0" y="-155" text-anchor="middle">N</text><text x="9" y="20">Camera</text>');
   for (const {drone,rel} of points) {
@@ -1795,7 +1795,7 @@ function renderMap(s) {
     svg.push('<g><title>'+name+(live ? '' : ' · last known')+'</title><circle cx="'+x+'" cy="'+y+'" r="6" fill="'+(live?'#42caff':'#191e24')+'" stroke="'+(live?'#42caff':'#d4dfe6')+'" stroke-width="2"/><text x="'+(x+(anchor==='end'?-10:10))+'" y="'+(y+4)+'" text-anchor="'+anchor+'">'+name+'</text></g>');
   }
   $("range-data").innerHTML = svg.join("");
-  $("map-caption").textContent = "Rings "+(100*scale)+" to "+outer+" m · north up";
+  $("map-caption").textContent = "Range "+(100*scale)+" to "+outer+" m · north up";
   if (!points.length) showMissingPosition(s, s.camera || {}, mapDroneState);
   else {
     $("map-hud").dataset.state = points.some(p => p.drone.active && p.drone.gps_fix) ? "located" : "waiting";
