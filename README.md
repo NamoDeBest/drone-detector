@@ -1,3 +1,11 @@
+# Drone Detector
+
+[Download the complete Mac package (v0.1.11)](https://github.com/NamoDeBest/drone-detector/releases/download/v0.1.11/drone-detector-v0.1.11-mac.zip)
+
+This ZIP includes the web dashboard, camera detector, and OWL-ViT model weights. Unzip it and double-click **Start Here.command** on your Mac. Use the download above for the bundled model. GitHub's **Code > Download ZIP** contains the source files only.
+
+## Upstream SDR receiver documentation
+
 # New updates will be maintained here https://github.com/alphafox02/dragonsdr_dji_droneid
 
 # ANTSDR E200 DJI DroneID Receiver
